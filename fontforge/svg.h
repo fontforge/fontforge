@@ -5,16 +5,18 @@
 #include "splinefont.h"
 
 #ifdef __cplusplus
+#include <ostream>
+extern int _ExportSVG(std::ostream& svg, SplineChar *sc, int layer, ExportParams *ep);
+
 extern "C" {
 #endif
 
 extern char **NamesReadSVG(char *filename);
-extern int _ExportSVG(FILE *svg, SplineChar *sc, int layer, ExportParams *ep);
 extern int ExportSVGToBuffer(char ** p_buffer,int *p_len,SplineChar *sc,int layer, ExportParams *ep);
 extern int SFFindOrder(SplineFont *sf);
 extern int SFLFindOrder(SplineFont *sf, int layerdest);
 extern int WriteSVGFont(const char *fontname, SplineFont *sf, enum fontformat format, int flags, EncMap *enc, int layer);
-extern int _WriteSVGFont(FILE *file, SplineFont *sf, int flags, EncMap *enc, int layer);
+extern void WriteSVGFontToBuffer(char ** p_buffer,int *p_len, SplineFont *sf, int flags, EncMap *enc, int layer);
 extern SplineChar *SCHasSubs(SplineChar *sc, uint32_t tag);
 extern SplineFont *SFReadSVG(char *filename, int flags);
 extern SplineFont *SFReadSVGMem(char *data, int flags);
