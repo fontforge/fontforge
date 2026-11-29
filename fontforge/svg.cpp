@@ -27,10 +27,15 @@
 
 #include <fontforge-config.h>
 
+#include <fstream>
+#include <istream>
+#include <sstream>
+
 #include "svg.h"
 
 #include "autohint.h"
 #include "cvimages.h"
+#include "cvundoes.h"
 #include "dumppfa.h"
 #include "encoding.h"
 #include "ffglib_compat.h"
@@ -2825,14 +2830,6 @@ static xmlDocPtr xmlDocFromStream(std::istream& svg) {
                      XML_PARSE_NONET);
 }
 
-void SCDimensionFromSVGFile(std::istream& svg, SplineChar* sc, bool vert) {
-    xmlNodePtr svg_root = NULL;
-    xmlDocPtr doc = xmlDocFromStream(svg);
-    if (doc != NULL) svg_root = xmlDocGetRootElement(doc);
-    if (svg_root != NULL) SCDimensionFromSVG(svg_root, sc, vert);
-    return;
-}
-
 static Entity *SVGParseSVG(xmlNodePtr svg,int em_size,int ascent,bool scale,SplineChar *sc,bool vert) {
     struct svg_state st;
     char *num, *end;
@@ -3761,23 +3758,15 @@ return( NULL );
 return( ret );
 }
 
-Entity *EntityInterpretSVG(std::istream& svg,
+Entity *EntityInterpretSVG(xmlNodePtr svg_root,
                            int em_size, int ascent, bool scale) {
     xmlNodePtr top;
     char oldloc[25];
     Entity *ret;
     int order2;
-    xmlDocPtr doc = xmlDocFromStream(svg);
-
-    if ( doc==NULL ) {
-	/* Can I get an error message from libxml???? */
-return( NULL );
-    }
-
-    top = xmlDocGetRootElement(doc);
+    top = svg_root;
     if ( xmlStrcmp(top->name,(xmlChar *) "svg")!=0 ) {
 	LogError( _("The provided stream does not contain an <svg> element at the top"));
-	xmlFreeDoc(doc);
 return( NULL );
     }
 
@@ -3786,7 +3775,6 @@ return( NULL );
     setlocale(LC_NUMERIC,"C");
     ret = SVGParseSVG(top,em_size,ascent,scale,NULL,false);
     setlocale(LC_NUMERIC,oldloc);
-    xmlFreeDoc(doc);
 
     if ( loaded_fonts_same_as_new )
 	order2 = new_fonts_are_order2;
@@ -3798,12 +3786,83 @@ return( NULL );
 return( ret );
 }
 
-SplineSet *SplinePointListInterpretSVG(std::istream& svg,int em_size,int ascent,int is_stroked, ImportParams *ip) {
+SplineSet *SplinePointListInterpretSVG(xmlNodePtr svg_root,int em_size,int ascent,int is_stroked, ImportParams *ip) {
     bigreal tmpjl = ip->default_joinlimit;
     if ( tmpjl==JLIMIT_INHERITED )
 	ip->default_joinlimit = 4.0; // SVG default
-    Entity *ret = EntityInterpretSVG(svg, em_size, ascent, ip->scale);
+    Entity *ret = EntityInterpretSVG(svg_root, em_size, ascent, ip->scale);
     SplineSet *r = SplinesFromEntities(ret, ip, is_stroked);
     ip->default_joinlimit = tmpjl;
     return r;
+}
+
+static std::unique_ptr<std::istream> make_stream(const char* path, char* memory,
+                                                 int memlen, void* p_stream) {
+    if (p_stream != NULL)
+        return std::move(
+            *static_cast<std::unique_ptr<std::istream>*>(p_stream));
+    else if (memory != NULL)
+        return std::make_unique<std::istringstream>(
+            std::string(memory, memlen));
+    else if (path != NULL)
+        return std::make_unique<std::ifstream>(path);
+    return nullptr;
+}
+
+void SCImportSVG(SplineChar* sc, int layer, const char* path, char* memory,
+                 int memlen, void* p_stream, bool doclear, ImportParams* ip) {
+    SplinePointList *spl, *espl, **head;
+
+    std::unique_ptr<std::istream> svg =
+        make_stream(path, memory, memlen, p_stream);
+    xmlNodePtr svg_root = NULL;
+    xmlDocPtr doc = xmlDocFromStream(*svg);
+    if (doc != NULL) svg_root = xmlDocGetRootElement(doc);
+    if (svg_root == NULL) {
+        ff_post_error(_("SVG Import Error"), _("Could not parse SVG data."));
+        xmlFreeDoc(doc);
+        return;
+    }
+
+    if (ip->dimensions) SCDimensionFromSVG(svg_root, sc, false);
+    if (sc->parent->multilayer && layer > ly_back) {
+        SCAppendEntityLayers(
+            sc,
+            EntityInterpretSVG(svg_root,
+                               sc->parent->ascent + sc->parent->descent,
+                               sc->parent->ascent, ip->scale),
+            ip);
+    } else {
+        spl = SplinePointListInterpretSVG(
+            svg_root, sc->parent->ascent + sc->parent->descent,
+            sc->parent->ascent, sc->parent->strokedfont, ip);
+        for (espl = spl; espl != NULL && espl->first->next == NULL;
+             espl = espl->next);
+        if (espl != NULL)
+            if (espl->first->next->order2 != sc->layers[layer].order2)
+                spl = SplineSetsConvertOrder(spl, sc->layers[layer].order2);
+        if (spl == NULL) {
+            ff_post_error(_("Too Complex or Bad"),
+                          _("I'm sorry this file is too complex for me to "
+                            "understand (or is erroneous)"));
+            xmlFreeDoc(doc);
+
+            return;
+        }
+        for (espl = spl; espl->next != NULL; espl = espl->next);
+        if (layer == ly_grid)
+            head = &sc->parent->grid.splines;
+        else {
+            SCPreserveLayer(sc, layer, false);
+            head = &sc->layers[layer].splines;
+        }
+        if (doclear) {
+            SplinePointListsFree(*head);
+            *head = NULL;
+        }
+        espl->next = *head;
+        *head = spl;
+    }
+    SCCharChangedUpdate(sc, layer);
+    xmlFreeDoc(doc);
 }

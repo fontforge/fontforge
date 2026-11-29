@@ -8858,7 +8858,7 @@ static bool prepare_input(PyObject* filename_or_blob, const char*& type,
             stream =
                 std::make_unique<std::ifstream>(filename, std::ios::binary);
     } else if (is_plate)
-        file = fopen(filename.c_str(), "wb");
+        file = fopen(filename.c_str(), "r");
 
     if (is_svg && stream->fail() || is_plate && file == NULL) {
         PyErr_SetFromErrnoWithFilename(PyExc_IOError, filename.c_str());

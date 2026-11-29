@@ -48,9 +48,7 @@
 #include "ffdir.h"
 #include <math.h>
 #include <sys/types.h>
-#include <fstream>
 #include <memory>
-#include <sstream>
 
 void InitImportParams(ImportParams *ip) {
     assert( ip!=NULL );
@@ -347,61 +345,6 @@ return;
     }
     last->next = *ly_head;
     *ly_head = head;
-    SCCharChangedUpdate(sc,layer);
-}
-
-static std::unique_ptr<std::istream> make_stream(const char* path, char* memory,
-                                                 int memlen, void* p_stream) {
-    if (p_stream != NULL)
-        return std::move(
-            *static_cast<std::unique_ptr<std::istream>*>(p_stream));
-    else if (memory != NULL)
-        return std::make_unique<std::istringstream>(
-            std::string(memory, memlen));
-    else if (path != NULL)
-        return std::make_unique<std::ifstream>(path);
-    return nullptr;
-}
-
-void SCImportSVG(SplineChar *sc,int layer,const char *path,char *memory, int memlen,
-                 void* p_stream, bool doclear, ImportParams *ip) {
-    SplinePointList *spl, *espl, **head;
-
-    std::unique_ptr<std::istream> svg = make_stream(path,memory,memlen,p_stream);
-    if (ip->dimensions)
-	SCDimensionFromSVGFile(*svg, sc, false);
-    if ( sc->parent->multilayer && layer>ly_back ) {
-	SCAppendEntityLayers(sc,
-	       EntityInterpretSVG(*svg,
-	                          sc->parent->ascent+sc->parent->descent,
-	                          sc->parent->ascent,ip->scale), ip);
-    } else {
-	spl = SplinePointListInterpretSVG(*svg,
-	                                  sc->parent->ascent+sc->parent->descent,
-	                                  sc->parent->ascent,
-	                                  sc->parent->strokedfont, ip);
-	for ( espl = spl; espl!=NULL && espl->first->next==NULL; espl=espl->next );
-	if ( espl!=NULL )
-	    if ( espl->first->next->order2!=sc->layers[layer].order2 )
-		spl = SplineSetsConvertOrder(spl,sc->layers[layer].order2);
-	if ( spl==NULL ) {
-	    ff_post_error(_("Too Complex or Bad"),_("I'm sorry this file is too complex for me to understand (or is erroneous)"));
-return;
-	}
-	for ( espl=spl; espl->next!=NULL; espl = espl->next );
-	if ( layer==ly_grid )
-	    head = &sc->parent->grid.splines;
-	else {
-	    SCPreserveLayer(sc,layer,false);
-	    head = &sc->layers[layer].splines;
-	}
-	if ( doclear ) {
-	    SplinePointListsFree(*head);
-	    *head = NULL;
-	}
-	espl->next = *head;
-	*head = spl;
-    }
     SCCharChangedUpdate(sc,layer);
 }
 

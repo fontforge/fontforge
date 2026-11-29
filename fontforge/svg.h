@@ -5,16 +5,6 @@
 #include "splinefont.h"
 
 #ifdef __cplusplus
-#include <istream>
-
-extern Entity* EntityInterpretSVG(std::istream& svg, int em_size, int ascent,
-                                  bool scale);
-extern SplineSet* SplinePointListInterpretSVG(std::istream& svg, int em_size,
-                                              int ascent, int is_stroked,
-                                              ImportParams* eip);
-extern void SCDimensionFromSVGFile(std::istream& svg, SplineChar* sc,
-                                   bool vert);
-
 extern "C" {
 #endif
 
