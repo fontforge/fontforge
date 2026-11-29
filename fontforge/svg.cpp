@@ -3760,20 +3760,14 @@ return( ret );
 
 Entity *EntityInterpretSVG(xmlNodePtr svg_root,
                            int em_size, int ascent, bool scale) {
-    xmlNodePtr top;
     char oldloc[25];
     Entity *ret;
     int order2;
-    top = svg_root;
-    if ( xmlStrcmp(top->name,(xmlChar *) "svg")!=0 ) {
-	LogError( _("The provided stream does not contain an <svg> element at the top"));
-return( NULL );
-    }
 
     strncpy( oldloc,setlocale(LC_NUMERIC,NULL),24 );
     oldloc[24]=0;
     setlocale(LC_NUMERIC,"C");
-    ret = SVGParseSVG(top,em_size,ascent,scale,NULL,false);
+    ret = SVGParseSVG(svg_root,em_size,ascent,scale,NULL,false);
     setlocale(LC_NUMERIC,oldloc);
 
     if ( loaded_fonts_same_as_new )
@@ -3818,8 +3812,13 @@ void SCImportSVG(SplineChar* sc, int layer, const char* path, char* memory,
     xmlNodePtr svg_root = NULL;
     xmlDocPtr doc = xmlDocFromStream(*svg);
     if (doc != NULL) svg_root = xmlDocGetRootElement(doc);
-    if (svg_root == NULL) {
-        ff_post_error(_("SVG Import Error"), _("Could not parse SVG data."));
+    if (svg_root == NULL || xmlStrcmp(svg_root->name, (xmlChar*)"svg") != 0) {
+        if (path != NULL)
+            LogError(_("%s does not contain an <svg> element at the top"),
+                     path);
+        else
+            LogError(
+                _("The buffer does not contain an <svg> element at the top"));
         xmlFreeDoc(doc);
         return;
     }
