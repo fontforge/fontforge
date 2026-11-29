@@ -8849,6 +8849,11 @@ static bool prepare_input(PyObject* filename_or_blob, const char*& type,
             type = filename.c_str() + dot_pos + 1;
         else
             type = filename.c_str();
+    } else {
+        PyErr_Format(
+            PyExc_TypeError,
+            "The first argument must be a buffer or a string (filename)");
+        return false;
     }
 
     bool is_svg = (strcasecmp(type, "svg") == 0);
