@@ -8810,7 +8810,8 @@ static bool prepare_input(PyObject* filename_or_blob, const char*& type,
             return false;
         } else {
             stream = std::make_unique<std::istringstream>(
-                PyBytes_AsString(filename_or_blob));
+                std::string(PyBytes_AsString(filename_or_blob),
+                            PyBytes_Size(filename_or_blob)));
         }
     } else if (PyByteArray_Check(filename_or_blob)) {
         if (type == NULL) {
@@ -8825,7 +8826,8 @@ static bool prepare_input(PyObject* filename_or_blob, const char*& type,
             return false;
         } else {
             stream = std::make_unique<std::istringstream>(
-                PyByteArray_AsString(filename_or_blob));
+                std::string(PyByteArray_AsString(filename_or_blob),
+                            PyByteArray_Size(filename_or_blob)));
         }
     } else if (PyUnicode_Check(filename_or_blob)) {
         if (type != NULL) {
