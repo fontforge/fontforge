@@ -8936,7 +8936,7 @@ static PyObject *PyFFGlyph_import(PyObject *self, PyObject *args,
 	SCImportPS(sc,((PyFF_Glyph *) self)->layer,locfilename.c_str(),false,ipp);
     }
     else if ( strcasecmp(type,"svg")==0 ) {
-	SCImportSVG(sc,((PyFF_Glyph *) self)->layer,NULL,NULL,0,&stream,false,ipp);
+	SCImportSVG(sc,((PyFF_Glyph *) self)->layer,locfilename.c_str(),NULL,0,&stream,false,ipp);
     }
     else if ( strcasecmp(type,"glif")==0 ) {
 	SCImportGlif(sc,((PyFF_Glyph *) self)->layer,locfilename.c_str(),NULL,0,false,ipp);
