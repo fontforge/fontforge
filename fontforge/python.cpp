@@ -31,6 +31,13 @@
 
 #ifndef _NO_PYTHON
 
+#include <algorithm>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
 #include "autohint.h"
 #include "autotrace.h"
 #include "autowidth2.h"
@@ -97,13 +104,6 @@
 #include <sys/types.h>
 #include "ffunistd.h"
 #include <wchar.h>
-
-#include <algorithm>
-#include <fstream>
-#include <sstream>
-#include <string>
-#include <vector>
-#include <memory>
 
 #ifdef __cplusplus
 extern "C" {
