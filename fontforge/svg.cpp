@@ -29,6 +29,7 @@
 
 #include <fstream>
 #include <istream>
+#include <memory>
 #include <sstream>
 
 #include "svg.h"
