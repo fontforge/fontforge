@@ -2818,8 +2818,7 @@ void SCDimensionFromSVG(xmlNodePtr svg, SplineChar *sc, bool vert) {
 
 static int readFromStream(void* context, char* buffer, int len) {
     auto& in = *static_cast<std::istream*>(context);
-    in.rdbuf()->sgetn(buffer, len);
-    const auto count = in.gcount();
+    const auto count = in.rdbuf()->sgetn(buffer, len);
 
     if (count == 0 && in.bad()) return -1;  // I/O error
 
