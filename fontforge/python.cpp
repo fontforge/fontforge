@@ -8837,7 +8837,7 @@ static bool prepare_input(PyObject* filename_or_blob, const char*& type,
             return false;
         }
         char* tmp = utf82def_copy(PyUnicode_AsUTF8(filename_or_blob));
-        filename = tmp;
+        filename = tmp ? tmp : "";
         free(tmp);
 
         /* Check if the file exists and is readable */
