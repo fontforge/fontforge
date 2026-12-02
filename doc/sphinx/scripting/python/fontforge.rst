@@ -1308,11 +1308,18 @@ Layers may be compared to see if their contours are similar.
    counter-clockwise. See also :meth:`contour.isClockwise()`.
 
 .. method:: layer.export(filename[, KEYWORD])
+            layer.export(buffer, type=<string>, [KEYWORD])
 
-   Exports the current layer (in outline format) to a file. The type of file is
-   determined by the extension.
+   Exports the current layer (in outline format) to a file or a ``bytearray``.
+   The type of file is determined by the extension or the ``type`` keyword
+   specified when exporting to a ``bytearray``.
 
    The following optional keywords modify the export process for various formats:
+
+   .. object:: type (string, default=None)
+
+      Target type, currently only ``svg`` is supported. Type shall not be
+      specified when exporting to a file.
 
    .. object:: usetransform (boolean, default=False)
 
@@ -2292,11 +2299,19 @@ must be created through the font.
    a layer. See also :meth:`glyph.removeOverlap()` and :meth:`glyph.intersect()`.
 
 .. method:: glyph.export(filename[, KEYWORD])
+            glyph.export(buffer, type=<string>, [KEYWORD])
 
-   Creates a file with the specified name containing a representation of
-   the glyph. Uses the file's extension to determine output file type.
+   Exports the representation of the glyph into a file or a ``bytearray``.
+   A file with the specified name will be created or the contents will be
+   written to the provided buffer. The type of file is determined by the
+   extension or the ``type`` keyword specified when exporting to a ``bytearray``.
 
    The following optional keywords modify the export process for various formats:
+
+   .. object:: type (string, default=None)
+
+      Target type, currently only ``svg`` is supported. Type shall not be
+      specified when exporting to a file.
 
    .. object:: layer (string or integer, default=glyph.activeLayer)
 
