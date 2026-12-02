@@ -48,6 +48,7 @@
 #include "ffdir.h"
 #include <math.h>
 #include <sys/types.h>
+#include <memory>
 
 void InitImportParams(ImportParams *ip) {
     assert( ip!=NULL );
@@ -344,47 +345,6 @@ return;
     }
     last->next = *ly_head;
     *ly_head = head;
-    SCCharChangedUpdate(sc,layer);
-}
-
-void SCImportSVG(SplineChar *sc,int layer,const char *path,char *memory, int memlen,
-                 bool doclear, ImportParams *ip) {
-    SplinePointList *spl, *espl, **head;
-
-    if (ip->dimensions)
-	SCDimensionFromSVGFile(path, sc, false);
-    if ( sc->parent->multilayer && layer>ly_back ) {
-	SCAppendEntityLayers(sc,
-	       EntityInterpretSVG(path,memory,memlen,
-	                          sc->parent->ascent+sc->parent->descent,
-	                          sc->parent->ascent,ip->scale), ip);
-    } else {
-	spl = SplinePointListInterpretSVG(path,memory,memlen,
-	                                  sc->parent->ascent+sc->parent->descent,
-	                                  sc->parent->ascent,
-	                                  sc->parent->strokedfont, ip);
-	for ( espl = spl; espl!=NULL && espl->first->next==NULL; espl=espl->next );
-	if ( espl!=NULL )
-	    if ( espl->first->next->order2!=sc->layers[layer].order2 )
-		spl = SplineSetsConvertOrder(spl,sc->layers[layer].order2);
-	if ( spl==NULL ) {
-	    ff_post_error(_("Too Complex or Bad"),_("I'm sorry this file is too complex for me to understand (or is erroneous)"));
-return;
-	}
-	for ( espl=spl; espl->next!=NULL; espl = espl->next );
-	if ( layer==ly_grid )
-	    head = &sc->parent->grid.splines;
-	else {
-	    SCPreserveLayer(sc,layer,false);
-	    head = &sc->layers[layer].splines;
-	}
-	if ( doclear ) {
-	    SplinePointListsFree(*head);
-	    *head = NULL;
-	}
-	espl->next = *head;
-	*head = spl;
-    }
     SCCharChangedUpdate(sc,layer);
 }
 
@@ -1011,7 +971,7 @@ return(false);
 	    ++tot;
 	    SCAddScaleImage(sc,image,true,toback?ly_back:ly_fore, ip);
 	} else if ( format==fv_svg ) {
-	    SCImportSVG(sc,toback?ly_back:fv->active_layer,image_path,NULL,0,preclear,ip);
+	    SCImportSVG(sc,toback?ly_back:fv->active_layer,image_path,NULL,0,NULL,preclear,ip);
 	    ++tot;
 	} else if ( format==fv_glif ) {
 	    SCImportGlif(sc,toback?ly_back:fv->active_layer,image_path,NULL,0,preclear,ip);
@@ -1122,7 +1082,7 @@ return( false );
 	    ++tot;
 	    SCAddScaleImage(sc,image,true,toback?ly_back:ly_fore,ip);
 	} else if ( format==fv_svgtemplate ) {
-	    SCImportSVG(sc,toback?ly_back:fv->active_layer,start,NULL,0,preclear,ip);
+	    SCImportSVG(sc,toback?ly_back:fv->active_layer,start,NULL,0,NULL,preclear,ip);
 	    ++tot;
 	} else if ( format==fv_gliftemplate ) {
 	    SCImportGlif(sc,toback?ly_back:fv->active_layer,start,NULL,0,preclear,ip);
