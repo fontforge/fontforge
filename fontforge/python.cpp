@@ -4844,38 +4844,67 @@ static bool is_raster_type(const char* type) {
             strcasecmp(type, "png") == 0);
 }
 
+// It's ok to break up the error message, since it is not localized.
+static bool verify_type_for_buffer(const char* type, const char* context) {
+    if (type == NULL) {
+        PyErr_Format(PyExc_TypeError, "Type must be specified when %s",
+                     context);
+        return false;
+    }
+    if (strcasecmp(type, "svg") != 0) {
+        PyErr_Format(PyExc_TypeError, "Only 'svg' type is supported when %s",
+                     context);
+        return false;
+    }
+    return true;
+}
+
+// It's ok to break up the error message, since it is not localized.
+static bool derive_type_from_filename(PyObject* filename_obj, const char*& type,
+                                      std::string& filename,
+                                      const char* operation) {
+    if (type != NULL) {
+        PyErr_Format(PyExc_TypeError,
+                     "The type is derived from extension when %s to file, it "
+                     "should not be specified",
+                     operation);
+        return false;
+    }
+
+    char* tmp = utf82def_copy(PyUnicode_AsUTF8(filename_obj));
+    if (tmp == NULL) {
+        // Deliver the exception from PyUnicode_AsUTF8().
+        return false;
+    }
+
+    filename = tmp;
+    free(tmp);
+
+    size_t dot_pos = filename.rfind('.');
+    if (dot_pos != std::string::npos)
+        type = filename.c_str() + dot_pos + 1;
+    else
+        type = filename.c_str();
+
+    return true;
+}
+
 static bool prepare_output(PyObject* filename_or_blob, const char*& type,
                            std::string& filename, FILE*& file,
                            std::unique_ptr<std::ostream>& stream) {
     if (PyByteArray_Check(filename_or_blob)) {
-        if (type == NULL) {
-            PyErr_Format(PyExc_TypeError,
-                         "Type must be specified when exporting to bytearray");
+        if (!verify_type_for_buffer(type, "exporting to bytearray"))
             return false;
-        } else if (strcasecmp(type, "svg") != 0) {
-            PyErr_Format(
-                PyExc_TypeError,
-                "Only 'svg' type is supported when exporting to bytearray");
-            return false;
-        } else {
-            stream = std::make_unique<std::ostringstream>();
-        }
+        stream = std::make_unique<std::ostringstream>();
     } else if (PyUnicode_Check(filename_or_blob)) {
-        if (type != NULL) {
-            PyErr_Format(PyExc_TypeError,
-                         "The type is derived from extension when exporting to "
-                         "file, it should not be specified");
+        if (!derive_type_from_filename(filename_or_blob, type, filename,
+                                       "exporting"))
             return false;
-        }
-        char* tmp = utf82def_copy(PyUnicode_AsUTF8(filename_or_blob));
-        filename = tmp;
-        free(tmp);
-
-        size_t dot_pos = filename.rfind('.');
-        if (dot_pos != std::string::npos)
-            type = filename.c_str() + dot_pos + 1;
-        else
-            type = filename.c_str();
+    } else {
+        PyErr_Format(PyExc_TypeError,
+                     "The first argument must be a bytearray or a string "
+                     "(filename)");
+        return false;
     }
 
     if (!is_raster_type(type)) {
@@ -8854,62 +8883,26 @@ static bool prepare_input(PyObject* filename_or_blob, const char*& type,
                           std::string& filename, FILE*& file,
                           std::unique_ptr<std::istream>& stream) {
     if (PyBytes_Check(filename_or_blob)) {
-        if (type == NULL) {
-            PyErr_Format(PyExc_TypeError,
-                         "Type must be specified when importing from bytes");
-            return false;
-        } else if (strcasecmp(type, "svg") != 0) {
-            PyErr_Format(
-                PyExc_TypeError,
-                "Only 'svg' type is supported when importing from bytes");
-            return false;
-        } else {
-            stream = std::make_unique<std::istringstream>(
-                std::string(PyBytes_AsString(filename_or_blob),
-                            PyBytes_Size(filename_or_blob)));
-        }
+        if (!verify_type_for_buffer(type, "importing from bytes")) return false;
+        stream = std::make_unique<std::istringstream>(
+            std::string(PyBytes_AsString(filename_or_blob),
+                        PyBytes_Size(filename_or_blob)));
     } else if (PyByteArray_Check(filename_or_blob)) {
-        if (type == NULL) {
-            PyErr_Format(
-                PyExc_TypeError,
-                "Type must be specified when importing from bytearray");
+        if (!verify_type_for_buffer(type, "importing from bytearray"))
             return false;
-        } else if (strcasecmp(type, "svg") != 0) {
-            PyErr_Format(
-                PyExc_TypeError,
-                "Only 'svg' type is supported when importing from bytearray");
-            return false;
-        } else {
-            stream = std::make_unique<std::istringstream>(
-                std::string(PyByteArray_AsString(filename_or_blob),
-                            PyByteArray_Size(filename_or_blob)));
-        }
+        stream = std::make_unique<std::istringstream>(
+            std::string(PyByteArray_AsString(filename_or_blob),
+                        PyByteArray_Size(filename_or_blob)));
     } else if (PyUnicode_Check(filename_or_blob)) {
-        if (type != NULL) {
-            PyErr_Format(PyExc_TypeError,
-                         "The type is derived from extension when exporting to "
-                         "file, it should not be specified");
+        if (!derive_type_from_filename(filename_or_blob, type, filename,
+                                       "importing"))
             return false;
-        }
-        char* tmp = utf82def_copy(PyUnicode_AsUTF8(filename_or_blob));
-        if (tmp == NULL) {
-            // Deliver the exception from PyUnicode_AsUTF8().
-            return false;
-        }
-        filename = tmp;
-        free(tmp);
 
         /* Check if the file exists and is readable */
         if (ff_access(filename.c_str(), R_OK) != 0) {
             PyErr_SetFromErrnoWithFilename(PyExc_IOError, filename.c_str());
             return false;
         }
-
-        size_t dot_pos = filename.rfind('.');
-        if (dot_pos != std::string::npos)
-            type = filename.c_str() + dot_pos + 1;
-        else
-            type = filename.c_str();
     } else {
         PyErr_Format(
             PyExc_TypeError,
