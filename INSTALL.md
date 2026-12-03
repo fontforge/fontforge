@@ -9,6 +9,12 @@ To download all dependencies on Ubuntu, run:
 sudo apt-get install libjpeg-dev libtiff5-dev libpng-dev libfreetype-dev libgif-dev libgtk-3-dev libgtkmm-3.0-dev libxml2-dev libpango1.0-dev libcairo2-dev libspiro-dev libwoff-dev python3-dev ninja-build cmake build-essential gettext;
 ```
 
+To download all dependencies on openSUSE, run:
+
+```sh
+sudo zypper install libjpeg8-devel libtiff-devel libpng16-devel freetype2-devel giflib-devel gtk3-devel gtkmm3-devel libxml2-devel pango-devel cairo-devel libspiro-devel woff2-devel python3-devel ninja cmake gcc gcc-c++ make gettext-tools
+```
+
 Now run the build and installation scripts:
 
 ```sh
