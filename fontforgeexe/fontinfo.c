@@ -4798,7 +4798,7 @@ return( true );
 
 static int GFI_ShowPanoseDocs(GGadget *g, GEvent *e) {
     if ( e->type==et_controlevent && e->u.control.subtype == et_buttonactivate ) {
-	help("http://panose.com/", NULL);
+	help("https://monotype.github.io/panose", NULL);
     }
 return( true );
 }
@@ -9218,7 +9218,7 @@ return;
     panarray[j++] = &pangcd[i];
     pangcd[i++].creator = GCheckBoxCreate;
 
-    panlabel[i].text = (unichar_t *) _( "http://panose.com/");
+    panlabel[i].text = (unichar_t *) _("PANOSE Classification Guide");
     panlabel[i].text_is_1byte = true;
     pangcd[i].gd.label = &panlabel[i];
     pangcd[i].gd.pos.x = 12; ugcd[1].gd.pos.y = 10;

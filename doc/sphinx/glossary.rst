@@ -653,7 +653,7 @@ Typographical glossary
 
    PANOSE
       A system for describing fonts. See HP's
-      `PANOSE Classification Metrics Guide <http://panose.com/>`__, MicroSoft's
+      `PANOSE Classification Metrics Guide <https://monotype.github.io/panose>`__, MicroSoft's
       `PANOSE structure (Windows) <https://msdn.microsoft.com/en-us/library/windows/desktop/dd162774(v=vs.85).aspx>`__
       and Robert Stevahn's
       `PANOSE: An Ideal Typeface Matching System for the Web <https://www.w3.org/Printing/stevahn.html>`__.

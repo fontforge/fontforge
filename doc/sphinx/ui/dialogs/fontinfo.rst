@@ -401,7 +401,7 @@ This sub-dialog allows you to describe your font in 10 different dimensions. The
 exact meanings of many of these entries vary from script to script, and even the
 Latin ones are not clear to me, I have merely typed them in as specified in the
 `true type docs <http://fonts.apple.com/TrueType-Reference-Manual/RM06/Chap6OS2.html>`__. Better
-information is available from `HP <http://panose.com/>`__,
+information is available from `HP <https://monotype.github.io/panose>`__,
 `MS <https://msdn.microsoft.com/en-us/library/windows/desktop/dd162774(v=vs.85).aspx>`__,
 `RS <https://www.w3.org/Printing/stevahn.html>`__,
 `JJ <http://spectrum.library.concordia.ca/981753/>`__ and
