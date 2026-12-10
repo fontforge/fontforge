@@ -43,7 +43,9 @@
     <release date="2016-10-05" version="20161005" />
   </releases>
   <project_license>GPL-3.0-or-later</project_license>
-  <developer_name>FontForge developers</developer_name>
+  <developer id="org.fontforge">
+    <name>FontForge developers</name>
+  </developer>
   <url type="bugtracker">https://github.com/fontforge/fontforge/issues</url>
   <url type="contribute">https://github.com/fontforge/fontforge/blob/master/CONTRIBUTING.md</url>
   <url type="donation">https://fontforge.org/en-US/donate/</url>
