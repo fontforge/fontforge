@@ -40,9 +40,12 @@ if [ ! -f linuxdeploy-plugin-gtk.sh ]; then
     chmod +x linuxdeploy-plugin-gtk.sh
 fi
 
-sudo apt-get install appstream-util
+if [ ! -f appstream-util.AppImage ]; then
+    curl -Lo appstream-util.AppImage "https://github.com/fontforge/debugfonts/releases/download/r1/appstream-util-ef4c8e9-x86_64.AppImage"
+    chmod +x appstream-util.AppImage
+fi
 
-appstream-util validate-strict $APPDIR/usr/share/metainfo/org.fontforge.FontForge.appdata.xml
+./appstream-util.AppImage validate-strict $APPDIR/usr/share/metainfo/org.fontforge.FontForge.appdata.xml
 
 export DEPLOY_GTK_VERSION=3
 
