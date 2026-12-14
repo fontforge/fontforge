@@ -41,7 +41,7 @@ if [ ! -f linuxdeploy-plugin-gtk.sh ]; then
 fi
 
 sudo apt-get install appstream
-appstreamcli validate --pedantic  ./desktop/org.fontforge.FontForge.appdata.xml || true
+appstreamcli validate --pedantic  ./desktop/org.fontforge.FontForge.appdata.xml
 
 export DEPLOY_GTK_VERSION=3
 
