@@ -93,9 +93,15 @@ jobs:
       - uses: actions/checkout@v6
         with:
           path: repo
+      - uses: melusina-org/setup-macports@v1
+        if: matrix.arch == 'intel'
       - name: Install dependencies
         run: |
-          brew install cairo coreutils fontconfig gettext giflib gtk+3 gtkmm3 jpeg libpng libspiro libtiff libtool libuninameslist python@3 wget woff2 --quiet
+          if [ "${{ matrix.arch }}" == "intel" ]; then
+            sudo /opt/local/bin/port install cairo coreutils fontconfig gettext giflib gtk3 gtkmm3 jpeg libpng libspiro libtool libuninameslist python313 tiff wget woff2
+          else
+            brew install cairo coreutils fontconfig gettext giflib gtk+3 gtkmm3 jpeg libpng libspiro libtiff libtool libuninameslist python@3 wget woff2 --quiet
+          fi
           PREFIX=$GITHUB_WORKSPACE/target
           echo "PREFIX=$PREFIX" >> $GITHUB_ENV
           echo "PKG_CONFIG_PATH=$PKG_CONFIG_PATH:/usr/local/lib/pkgconfig:/usr/local/opt/libffi/lib/pkgconfig" >> $GITHUB_ENV
@@ -104,6 +110,9 @@ jobs:
         working-directory: repo
         run: |
           FFCONFIG="-DCMAKE_INSTALL_PREFIX=$PREFIX -DENABLE_FONTFORGE_EXTRAS=ON -DCMAKE_FIND_ROOT_PATH=/usr/local/opt/gettext"
+          if [ "${{ matrix.arch }}" == "intel" ]; then
+            FFCONFIG="$FFCONFIG -DCMAKE_PREFIX_PATH=/opt/local -DCMAKE_FIND_ROOT_PATH=/opt/local -DPython3_EXECUTABLE=/opt/local/bin/python3.13"
+          fi
           mkdir build && pushd build && cmake -GNinja $FFCONFIG .. && popd
           ninja -C build install
       - name: Run FontForge tests
