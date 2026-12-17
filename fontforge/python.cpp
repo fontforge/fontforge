@@ -12913,27 +12913,52 @@ return( NULL );
 return( tuple );
 }
 
+/* Accepts a tuple or list of sizes, each one an int (pixelsize, or     */
+/*  (bitmap-depth<<16)|pixelsize). For compatibility with older scripts  */
+/*  a size may also be wrapped in a 1-tuple, e.g. ((8,),(16,)).          */
 static int bitmapper(PyFF_Font *self,PyObject *value,int isavail) {
-    int cnt, i;
+    Py_ssize_t cnt, i;
     int *sizes;
+    PyObject *seq, *item;
+    long size;
 
     if ( CheckIfFontClosed(self) )
 return(-1);
 
-    cnt = PyTuple_Size(value);
-    if ( PyErr_Occurred())
+    seq = PySequence_Fast(value, "Bitmap sizes must be a tuple or a list of integers");
+    if ( seq==NULL )
 return( -1 );
+    cnt = PySequence_Fast_GET_SIZE(seq);
     sizes = (int *)malloc((cnt+1)*sizeof(int));
     for ( i=0; i<cnt; ++i ) {
-	sizes[i] = PyLong_AsLong(PyTuple_GetItem(value,i));
-	if (PyErr_Occurred() && !PyArg_ParseTuple(PyTuple_GetItem(value,i),"i", &sizes[i])) {
+	item = PySequence_Fast_GET_ITEM(seq,i);
+	if ( PyTuple_Check(item) && PyTuple_GET_SIZE(item)==1 )
+	    item = PyTuple_GET_ITEM(item,0);
+	if ( !PyLong_Check(item) ) {
+	    PyErr_Format(PyExc_TypeError, "Bitmap sizes must be integers, not %s",
+		    Py_TYPE(item)->tp_name);
 	    free(sizes);
+	    Py_DECREF(seq);
 return( -1 );
 	}
+	size = PyLong_AsLong(item);
+	if ( size==-1 && PyErr_Occurred() ) {
+	    free(sizes);
+	    Py_DECREF(seq);
+return( -1 );
+	}
+	if ( size<=0 || size>INT_MAX ) {
+	    PyErr_Format(PyExc_ValueError, "Invalid bitmap size: %ld", size);
+	    free(sizes);
+	    Py_DECREF(seq);
+return( -1 );
+	}
+	sizes[i] = (int) size;
 	if ( (sizes[i]>>16)==0 )
 	    sizes[i] |= 0x10000;
     }
     sizes[i] = 0;
+    Py_DECREF(seq);
 
     if ( !BitmapControl(self->fv,sizes,isavail,false) ) {
 	free(sizes);
@@ -15845,9 +15870,15 @@ Py_RETURN(self);
 }
 
 static PyObject *PyFFFont_regenBitmaps(PyFF_Font *self,PyObject *args) {
+    PyObject *sizes = args;
+
     if ( CheckIfFontClosed(self) )
 return (NULL);
-    if ( bitmapper(self,args,false)==-1 )
+    /* Documented as regenBitmaps(tuple_of_sizes), but regenBitmaps(8,16) */
+    /*  has always worked too: accept both */
+    if ( PyTuple_GET_SIZE(args)==1 && !PyLong_Check(PyTuple_GET_ITEM(args,0)) )
+	sizes = PyTuple_GET_ITEM(args,0);
+    if ( bitmapper(self,sizes,false)==-1 )
 return( NULL );
 
 Py_RETURN(self);
