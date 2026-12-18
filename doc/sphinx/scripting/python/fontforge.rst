@@ -3282,7 +3282,7 @@ This type may not be pickled.
 
    A tuple with an entry for each bitmap strike attached to the font. Each
    strike is identified by pixelsize (if the strike is a grey scale font it
-   will be indicated by ``(bitmap-depth<<16)|pixelsize``.
+   will be indicated by ``(bitmap_depth<<16)|pixelsize``.
 
    When setting this value pass in a tuple of the same format. Any existing
    strike not specified in the tuple will be removed. Any new sizes will be
@@ -4955,7 +4955,7 @@ This type may not be pickled.
 
    A tuple with an entry for each bitmap strike to be regenerated
    (rerasterized). Each strike is identified by pixelsize (if the strike is a
-   grey scale font it will be indicated by ``(bitmap-depth<<16)|pixelsize``.
+   grey scale font it will be indicated by ``(bitmap_depth<<16)|pixelsize``.
 
 .. method:: font.removeAnchorClass(anchor_class_name)
 

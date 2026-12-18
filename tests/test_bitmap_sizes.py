@@ -24,7 +24,7 @@ assert font.bitmapSizes == (8, 16), font.bitmapSizes
 font.bitmapSizes = ((12,), (14,))
 assert font.bitmapSizes == (12, 14), font.bitmapSizes
 
-# Grey scale strike: (bitmap-depth<<16)|pixelsize
+# Grey scale strike: (bitmap_depth<<16)|pixelsize
 grey = (8 << 16) | 12
 font.bitmapSizes = (grey, 16)
 assert font.bitmapSizes == (grey, 16), font.bitmapSizes

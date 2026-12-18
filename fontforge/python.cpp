@@ -12914,11 +12914,10 @@ return( tuple );
 }
 
 /* Accepts a tuple or list of sizes, each one an int (pixelsize, or     */
-/*  (bitmap-depth<<16)|pixelsize). For compatibility with older scripts  */
+/*  (bitmap_depth<<16)|pixelsize). For compatibility with older scripts  */
 /*  a size may also be wrapped in a 1-tuple, e.g. ((8,),(16,)).          */
 static int bitmapper(PyFF_Font *self,PyObject *value,int isavail) {
     Py_ssize_t cnt, i;
-    int *sizes;
     PyObject *seq, *item;
     long size;
 
@@ -12929,7 +12928,7 @@ return(-1);
     if ( seq==NULL )
 return( -1 );
     cnt = PySequence_Fast_GET_SIZE(seq);
-    sizes = (int *)malloc((cnt+1)*sizeof(int));
+    std::vector<int32_t> sizes(cnt+1);
     for ( i=0; i<cnt; ++i ) {
 	item = PySequence_Fast_GET_ITEM(seq,i);
 	if ( PyTuple_Check(item) && PyTuple_GET_SIZE(item)==1 )
@@ -12937,35 +12936,30 @@ return( -1 );
 	if ( !PyLong_Check(item) ) {
 	    PyErr_Format(PyExc_TypeError, "Bitmap sizes must be integers, not %s",
 		    Py_TYPE(item)->tp_name);
-	    free(sizes);
 	    Py_DECREF(seq);
 return( -1 );
 	}
 	size = PyLong_AsLong(item);
 	if ( size==-1 && PyErr_Occurred() ) {
-	    free(sizes);
 	    Py_DECREF(seq);
 return( -1 );
 	}
 	if ( size<=0 || size>INT_MAX ) {
 	    PyErr_Format(PyExc_ValueError, "Invalid bitmap size: %ld", size);
-	    free(sizes);
 	    Py_DECREF(seq);
 return( -1 );
 	}
-	sizes[i] = (int) size;
+	sizes[i] = (int32_t) size;
 	if ( (sizes[i]>>16)==0 )
 	    sizes[i] |= 0x10000;
     }
     sizes[i] = 0;
     Py_DECREF(seq);
 
-    if ( !BitmapControl(self->fv,sizes,isavail,false) ) {
-	free(sizes);
+    if ( !BitmapControl(self->fv,sizes.data(),isavail,false) ) {
 	PyErr_Format(PyExc_EnvironmentError, "Bitmap operation failed");
 return( -1 );
     }
-    free(sizes);
 return( 0 );
 }
 
