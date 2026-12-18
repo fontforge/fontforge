@@ -11,9 +11,11 @@ A collection of Python automation scripts for **FontForge**, designed to streaml
 3. [Scripts Documentation](#scripts-documentation)
    - [1. FontForge Simplepolator](#1-fontforge-simplepolator)
    - [2. FontForge Layer Manager](#2-fontforge-layer-manager)
-   - [3. Interpolate Style Linked Font Family](#3-interpolate-style-linked-font-family)
+   - [3. Fitcurve](#3-fitcurve)
    - [4. OpenType Feature Auditor for FontForge](#4-opentype-feature-auditor-for-fontforge)
-4. [License & Disclaimer](#license--disclaimer)
+   - [5. Guidelines](#5-guidelines)
+   - [6. Generate Static Family](#6-generate-static-family)
+   - [7. Others FontForge Python Scripts](#7-others-fontforge-python-scripts)
 
 ---
 
@@ -23,8 +25,11 @@ A collection of Python automation scripts for **FontForge**, designed to streaml
 | :--- | :--- | :--- | :--- |
 | [**FontForge Simplepolator**](#1-fontforge-simplepolator) | `simplepolator.py` | A FontForge plug-in to generate interpolated glyph instances ("children") between two compatible master characters directly from the **Tools** menu. | - |
 | [**FontForge Layer Manager**](#2-fontforge-layer-manager) | `layer_manager.py` | A lightweight, GUI-driven Python plugin for **FontForge** that simplifies batch layer management across a single active glyph, a custom selection of glyphs, or an entire font project. | - |
-| [**Interpolate Style Linked Family**](#3-interpolate-style-linked-font-family) | `interpolate_style_linked_family.py` | Interactive dialog with nudge buttons and keyboard shortcuts (`±1`, `±5`, `±20`) for real-time anchor tuning. | - |
+| [**Fitcurve**](#3-fitcurve) | `fitcurve.py` | A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Fit curve** command to the **Tools** menu in the Glyph window. It adjusts the handle tension ("squareness" or roundness) of selected Cubic Bézier curve segments by a given percentage without altering their tangent angles. | - |
 | [**OpenType Feature Auditor for FontForge**](#4-opentype-feature-auditor-for-fontforge) | `interpolate_style_linked_family.py` | Interactive dialog with nudge buttons and keyboard shortcuts (`±1`, `±5`, `±20`) for real-time anchor tuning. | - |
+| [**Guidelines**](#5-guidelines) | `guidelines.py` | A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Guidelines** submenu to the **Tools** menu in the Glyph window. It automatically creates and manages per-glyph horizontal, vertical, italic/angled, two-point vector, midpoint, and contour-center guidelines on a dedicated, non-exporting background layer named `glyph.guides`. | - |
+| [**Generate Static Family**](#6-generate-static-family) | `generate_static_family.py` | A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Generate Static Family** command to the **Tools** menu in the Font window. | - |
+
 
 ---
 
@@ -192,91 +197,63 @@ Copyright (c) 2026 Stefan Peev. Released under the **MIT License**.
 
 ---
 
-### 3. Interpolate Style-Linked Font Family
+### 3. FontForge Fit Curve
 
-A FontForge Python plugin (`interpolate_style_linked_family.py`) that interpolates between two open master fonts (**Thin** and **Black**) to generate a complete, production-ready **9-weight static font family** with proper cross-platform OpenType style linking, OpenType layout features, and interpolated kerning.
+A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Fit curve** command to the **Tools** menu in the Glyph window. 
+
+It adjusts the handle tension ("squareness" or roundness) of selected Cubic Bézier curve segments by a given percentage without altering their tangent angles.
 
 #### ✨ Features
 
-* **Complete 9-Weight Interpolation**: Linearly interpolates **Thin (100)**, **ExtraLight (200)**, **Light (300)**, **Regular (400)**, **Medium (500)**, **SemiBold (600)**, **Bold (700)**, **ExtraBold (800)**, and **Black (900)** static instances.
-* **Geometry & Metrics Interpolation**: Interpolates cubic (PostScript) and quadratic (TrueType) glyph outlines, advance widths, and vertical font metrics (`ascent` and `descent`).
-* **OpenType Feature Transfer (`GSUB`)**: Extracts OpenType layout features (ligatures, stylistic sets, small caps, etc.) from the Thin master via a temporary `.fea` file and merges them into every generated weight.
-* **Class & Pair Kerning Interpolation (`GPOS`)**: Extracts both class-based kerning tables and flat kerning pairs from both masters and interpolates values across all weights.
-* **Safe Topology Fallback**: Automatically detects missing glyphs or mismatched contour/point counts between masters and safely falls back to the Thin master outline without crashing.
-* **Cross-Platform Style Linking**:
-  * **RIBBI Naming (Windows / Microsoft Office)**: Links `Regular` and `Bold` under the base family name while assigning separate family entries for other weights (`<Family> <Weight>`).
-  * **Preferred Family / Subfamily (Adobe / Figma / macOS)**: Populates SFNT `Preferred Family` and `Preferred Styles` records so all 9 weights group cleanly under a single family dropdown.
-* **Multiple Export Formats**: Supports exporting directly to `.otf`, `.ttf`, `.ufo`, and `.sfd`.
-* **Selective Glyph Generation**: Generates either the currently selected glyphs in the Thin master or the entire glyph set if no selection is active.
+* **Preserve Tangent Angles:** Moves control points strictly along their existing handle vectors toward or away from their point of intersection.
+* **Percentage-Based Tension:** 
+  * `0` collapses the control points onto the on-curve points, turning the curve into a straight line.
+  * `100` moves both control points to their exact intersection (convergence point).
+  * Intermediate values (e.g., `55`–`75`) create smooth, balanced curves.
+  * Values greater than `100` push control points past the intersection.
+* **Batch Editing:** Adjusts all selected curve segments on the active glyph layer simultaneously.
 
 #### 📋 Requirements
 
-* **FontForge** (with Python scripting support enabled)
-* **Two Compatible Master Fonts**:
-  1. Both masters must share the exact same **EM size** (e.g., `1000` or `2048`).
-  2. Corresponding glyphs must have matching **contour counts**, **point counts**, **contour directions**, and **starting points** for smooth interpolation.
+* FontForge built with **Python 3** support.
 
 #### 🚀 Installation
 
-Place `interpolate_style_linked_family.py` into your FontForge user plugins directory so it loads automatically in the GUI menu:
+Place `fitcurve.py` into your FontForge Python plugins directory:
 
-* **Windows**:
+* **Linux / macOS:** 
+  ```text
+  ~/.config/fontforge/python/
+  ```
+* **Windows:** 
   ```text
   %APPDATA%\FontForge\python\
   ```
-* **macOS**:
+* **Windows (Portable):** 
   ```text
-  ~/Library/Application Support/FontForge/python/
-  ```
-* **Linux**:
-  ```text
-  ~/.config/FontForge/python/
+  <FontForge_Folder>\share\fontforge\python\
   ```
 
-Restart FontForge after copying the file. The script will appear under **Tools → Font → Generate Static Family** (or **Font → Generate Static Family** depending on your FontForge version).
+Restart FontForge after placing `fitcurve.py` in the folder.
 
 #### 🛠️ Usage
 
-1. **Open the Thin Master First**: Open your lightest master (`0.0` weight) in FontForge and ensure its window is the **active font**.
-2. **Open the Black Master Second**: Open your heaviest master (`1.0` weight) in FontForge.
-3. *(Optional)* **Select Specific Glyphs**: If you only want to test or export a subset of characters, highlight them in the Thin master's font view. Leave all unselected to export the full font.
-4. **Run the Script**: Navigate to **Font → Generate Static Family** in the top menu bar.
-5. **Configure Output Parameters**: In the dialog prompt, enter three comma-separated values:
-   ```text
-   Base Name, Format (.otf/.ttf/.ufo/.sfd), Output Folder
-   ```
-   **Example:**
-   ```text
-   InterNeue, .otf, /Users/designer/Fonts/Output
-   ```
-6. **Review Summary**: Once complete, a notification window will display the total number of generated weights, interpolated/missing/mismatched glyph counts, GSUB status, and interpolated kerning statistics.
+1. Open any glyph in the **Glyph** window.
+2. Select both on-curve endpoints of the Cubic Bézier curve segment(s) you wish to modify.
+3. Navigate to **Tools > Fit curve** in the top menu bar.
+4. Enter a percentage value in the dialog box and click **OK**.
 
-#### 📊 Weight & Style Linking Matrix
+#### Limitations
 
-The script uses the following interpolation factors, OS/2 weight classes, and SFNT naming rules:
+* Only affects **Cubic Bézier** curves (TrueType quadratic splines are ignored).
+* Segments whose tangent handles are parallel will not be modified, as their handles do not intersect.
 
-| Style Name | Factor | OS/2 Weight | SFNT Family (RIBBI) | SFNT SubFamily | Preferred Family | Preferred Styles |
-| :--- | :---: | :---: | :--- | :--- | :--- | :--- |
-| **Thin** | `0.000` | `100` | `<Base> Thin` | `Regular` | `<Base>` | `Thin` |
-| **ExtraLight** | `0.125` | `200` | `<Base> ExtraLight` | `Regular` | `<Base>` | `ExtraLight` |
-| **Light** | `0.250` | `300` | `<Base> Light` | `Regular` | `<Base>` | `Light` |
-| **Regular** | `0.375` | `400` | `<Base>` | `Regular` | `<Base>` | `Regular` |
-| **Medium** | `0.500` | `500` | `<Base> Medium` | `Regular` | `<Base>` | `Medium` |
-| **SemiBold** | `0.625` | `600` | `<Base> SemiBold` | `Regular` | `<Base>` | `SemiBold` |
-| **Bold** | `0.750` | `700` | `<Base>` | `Bold` | `<Base>` | `Bold` |
-| **ExtraBold** | `0.875` | `800` | `<Base> ExtraBold` | `Regular` | `<Base>` | `ExtraBold` |
-| **Black** | `1.000` | `900` | `<Base> Black` | `Regular` | `<Base>` | `Black` |
+#### 📄 License & Credits
 
-#### ⚠️ Troubleshooting & Notes
+* **Copyright (c) 2026 Stefan Peev**
+* Based on original work Copyright (c) 2012 **Daniele Capo**
 
-* **Mismatch Count > 0**: If the summary reports `Mismatch` glyphs, check that those glyphs have identical point structures and contour orders in both masters. Use **Element → Correct Direction** and **Element → Set Start Point** in FontForge to fix incompatible outlines.
-* **Kerning Extraction**: When exporting `GSUB` features, existing `feature kern { ... } kern;` blocks are stripped from the temporary feature file so interpolated `GPOS` kerning tables do not conflict with static Thin kerning.
-* **Open Contours**: The outline drawer supports both closed paths and open contours, preserving curve types (`cubic` vs. `quadratic`).
-
-#### 📄 License
-
-Copyright © 2026 **Stefan Peev**  
-Released under the [MIT License](https://opensource.org).
+This project is licensed under the **MIT License**. See the header of `fitcurve.py` for the full license text.
 
 ---
 
@@ -334,7 +311,159 @@ A native Python diagnostic and linting tool for **FontForge** that audits OpenTy
 
 This project is licensed under the **MIT License** — see the script header or the `LICENSE` file for details.
 
-# Others FontForge Python Scripts
+---
+
+### 5. FontForge Guidelines
+
+A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Guidelines** submenu to the **Tools** menu in the Glyph window. 
+
+It automatically creates and manages per-glyph horizontal, vertical, italic/angled, two-point vector, midpoint, and contour-center guidelines on a dedicated, non-exporting background layer named `glyph.guides`.
+
+#### ✨ Features
+
+* **Non-Destructive Layer Management:** Automatically generates a non-exporting background layer (`glyph.guides`) if it doesn't already exist, keeping your active drawing layers clean.
+* **Point-Based Guidelines:**
+  * **Horizontal / Vertical / Both:** Draws guidelines through any number of selected points simultaneously.
+  * **Italic / Angled Guidelines:** Uses the font's `italicangle` property automatically—or prompts you to enter a custom slant angle in degrees if the font's italic angle is `0`.
+* **Geometric & Construction Guidelines:**
+  * **Guide through 2 points:** Draws a continuous straight guideline extending through two selected points.
+  * **Midpoint between 2 points:** Calculates the exact midpoint between two selected points and prompts you to draw a Vertical, Horizontal, or Both guidelines.
+  * **Contour center guide:** Calculates the bounding-box center of one or more selected contours and prompts you to draw a Vertical, Horizontal, or Both guidelines.
+* **Quick Cleanup Tools:**
+  * Undo/delete the most recently added guideline in the current glyph.
+  * Clear all guidelines in the active glyph.
+  * Clear all guidelines across every glyph in the entire font.
+
+#### 📋 Requirements
+
+* FontForge built with **Python 3** support.
+
+#### 🚀 Installation
+
+Place the script file (e.g., `guidelines.py`) into your FontForge Python plugins directory:
+
+* **Linux / macOS:** 
+  ```text
+  ~/.config/fontforge/python/
+  ```
+* **Windows:** 
+  ```text
+  %APPDATA%\FontForge\python\
+  ```
+* **Windows (Portable):** 
+  ```text
+  <FontForge_Folder>\share\fontforge\python\
+  ```
+
+Restart FontForge after placing the file in the folder.
+
+#### 🛠️ Usage
+
+1. Open any glyph in the **Glyph** window.
+2. Select the target point(s) or contour(s) depending on the guide type you want to create.
+3. Navigate to **Tools > Guidelines** in the top menu bar and choose a command:
+
+| Command | Selection Required | Action |
+| :--- | :--- | :--- |
+| **Horizontal guidelines** | 1 or more points | Draws horizontal guides through each selected point. |
+| **Vertical guidelines** | 1 or more points | Draws vertical guides through each selected point. |
+| **Hor/Vert guidelines** | 1 or more points | Draws both horizontal and vertical guides through each selected point. |
+| **Italic guidelines** | 1 or more points | Draws slanted guides matching the font's italic angle (or custom angle). |
+| **Hor/Italic guidelines** | 1 or more points | Draws both horizontal and italic/angled guides through each selected point. |
+| **Guide through 2 points** | Exactly 2 points | Draws an extended vector line passing through both points. |
+| **Midpoint between 2 points...** | Exactly 2 points | Prompts to draw a Vertical, Horizontal, or Both guides at the midpoint. |
+| **Contour center guide...** | At least 1 point on target contour(s) | Prompts to draw a Vertical, Horizontal, or Both guides at the bounding-box center. |
+| **Delete last guide** | None | Removes the last guideline drawn in the current glyph. |
+| **Clear glyph guidelines** | None | Removes all guidelines from the current glyph. |
+| **Clear guidelines in ALL glyphs** | None | Removes all guidelines across the entire font. |
+
+> **Tip:** Make sure the `glyph.guides` layer is set to visible in your **Layers** palette if you do not immediately see your guidelines on the canvas.
+
+#### 📄 License & Credits
+
+* **Copyright (c) 2026 Stefan Peev**
+* Based on original work Copyright (c) 2012 **Daniele Capo**
+
+This project is licensed under the **MIT License**. See the header of the script for full license text.
+
+---
+
+### 6. Generate Static Family
+
+A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Generate Static Family** command to the **Tools** menu in the Font window. 
+
+It interpolates between two open master fonts (**Thin** `[0.0]` and **Black** `[1.0]`) to generate a complete, style-linked 9-weight static font family in `.otf`, `.ttf`, `.ufo`, or `.sfd` format—complete with interpolated kerning and OpenType features.
+
+#### ✨ Features
+
+* **9-Weight Static Family Interpolation:** Automatically generates all standard CSS/OpenType weights from `100` to `900`:
+  * **Thin** (`0.000` / `100`)
+  * **ExtraLight** (`0.125` / `200`)
+  * **Light** (`0.250` / `300`)
+  * **Regular** (`0.375` / `400`)
+  * **Medium** (`0.500` / `500`)
+  * **SemiBold** (`0.625` / `600`)
+  * **Bold** (`0.750` / `700`)
+  * **ExtraBold** (`0.875` / `800`)
+  * **Black** (`1.000` / `900`)
+* **Proper Style Linking & Naming:** Configures OS/2 weights, MacStyle flags, PostScript names, and SFNT name tables (`Family`, `SubFamily`, `Preferred Family`, `Preferred Styles`) across US and UK English locales so `Regular` and `Bold` link properly while additional weights group cleanly.
+* **Kerning & OpenType Feature Transfer:**
+  * Interpolates both **class-based kerning** (`gpos_pair` classes) and **flat pair kerning** between masters.
+  * Automatically exports and merges GSUB/GPOS OpenType feature tables from the Thin master into every generated weight.
+* **Cubic & Quadratic Spline Support:** Handles both PostScript Cubic Bézier and TrueType Quadratic outlines, as well as vertical metric interpolation (`ascent` and `descent`).
+* **Selective or Full Font Export:** Exports only selected glyphs if a selection is active in the Font window, or the entire glyph set if nothing is selected.
+
+#### 📋 Requirements
+
+* FontForge built with **Python 3** support.
+* Two compatible master fonts open simultaneously (matching `EM` size, contour count, and point order/count per contour).
+
+#### 🚀 Installation
+
+Place `generate_static_family.py` into your FontForge Python plugins directory:
+
+* **Linux / macOS:** 
+  ```text
+  ~/.config/fontforge/python/
+  ```
+* **Windows:** 
+  ```text
+  %APPDATA%\FontForge\python\
+  ```
+* **Windows (Portable):** 
+  ```text
+  <FontForge_Folder>\share\fontforge\python\
+  ```
+
+Restart FontForge after placing `generate_static_family.py` in the folder.
+
+#### 🛠️ Usage
+
+1. Open both your **Thin** master and your **Black** master in FontForge.
+2. Make sure the **Thin** master is the currently active window (`[0.0]`). The script automatically detects the second open font as the **Black** master (`[1.0]`).
+3. *(Optional)* Select specific glyphs in the Font window if you only want to test-generate a subset of characters.
+4. Navigate to **Tools > Generate Static Family** in the Font window menu bar.
+5. In the prompt dialog, enter the **Base Name**, **Format** (`.otf`, `.ttf`, `.ufo`, or `.sfd`), and **Output Folder** separated by commas:
+   ```text
+   MyFont, .otf, /path/to/output/folder
+   ```
+6. Click **OK**. Once complete, a summary dialog reports the number of interpolated glyphs, any missing or mismatched contours (which fall back to the Thin master), and transferred kerning/GSUB statistics.
+
+#### Master Compatibility Notes
+
+* Both open fonts must share the exact same **EM size** (e.g., `1000` or `2048`).
+* For a glyph to interpolate smoothly, both masters must have the **same number of contours**, and each corresponding contour must have the **same number of points** and starting point order.
+* Any glyph missing from the Black master—or containing mismatched point counts—will safely fall back to the Thin master outline without interrupting the batch export.
+
+#### 📄 License
+
+* **Copyright (c) 2026 Stefan Peev**
+
+This project is licensed under the **MIT License**. See the header of `generate_static_family.py` for full license details.
+
+---
+
+### 7. Others FontForge Python Scripts
 
 In early 2013 this directory contained one file: excepthook.py.
 
@@ -356,7 +485,4 @@ to just enter the following in a shell to run the script:
 
 [Glyph Alignment README——字形置位说明](GlyphAlignment/README.md)
 
-[simplepolator.py](https://github.com/user-attachments/files/36539164/simplepolator.py)
-[opentype_feature_auditor_fontforge.py](https://github.com/user-attachments/files/36539163/opentype_feature_auditor_fontforge.py)
-[layer_manager.py](https://github.com/user-attachments/files/36539162/layer_manager.py)
-[interpolate_style_linked_family.py](https://github.com/user-attachments/files/36539161/interpolate_style_linked_family.py)
+
