@@ -348,11 +348,7 @@ The scripts have been included here to provide some basic, small,
 scripts that might help shine some light on how to perform certain
 tasks using the python interface to FontForge.
 
-The scripts are mo[simplepolator.py](https://github.com/user-attachments/files/36539164/simplepolator.py)
-[opentype_feature_auditor_fontforge.py](https://github.com/user-attachments/files/36539163/opentype_feature_auditor_fontforge.py)
-[layer_manager.py](https://github.com/user-attachments/files/36539162/layer_manager.py)
-[interpolate_style_linked_family.py](https://github.com/user-attachments/files/36539161/interpolate_style_linked_family.py)
-stly setup to call fontforge on themselves when run.
+The scripts are mostly setup to call fontforge on themselves when run.
 So for example, while in the simple directory you should be able
 to just enter the following in a shell to run the script:
 
@@ -360,3 +356,7 @@ to just enter the following in a shell to run the script:
 
 [Glyph Alignment README——字形置位说明](GlyphAlignment/README.md)
 
+[simplepolator.py](https://github.com/user-attachments/files/36539164/simplepolator.py)
+[opentype_feature_auditor_fontforge.py](https://github.com/user-attachments/files/36539163/opentype_feature_auditor_fontforge.py)
+[layer_manager.py](https://github.com/user-attachments/files/36539162/layer_manager.py)
+[interpolate_style_linked_family.py](https://github.com/user-attachments/files/36539161/interpolate_style_linked_family.py)
