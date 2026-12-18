@@ -753,14 +753,35 @@ static FitPoint *SplinesFigureFPsBetween(SplinePoint *from, SplinePoint *to,
 return( fp );
 }
 
-static void SplinePointReCategorize(SplinePoint *sp,int oldpt) {
-    SplinePointCategorize(sp);
-    if ( sp->pointtype!=oldpt ) {
-	if ( sp->pointtype==pt_curve && oldpt==pt_hvcurve &&
-		((sp->nextcp.x == sp->me.x && sp->nextcp.y != sp->me.y ) ||
-		 (sp->nextcp.y == sp->me.y && sp->nextcp.x != sp->me.x )))
-	    sp->pointtype = pt_hvcurve;
+/* Like SplinePointCategorize(), but an HV curve point stays HV as long as */
+/*  its control points are still horizontal/vertical. Simplify leaves HV */
+/*  points in place, so it should not silently demote them to curves. */
+static void SplinePointCategorizeKeepHV(SplinePoint *sp) {
+    int flags = pconvert_flag_all|pconvert_flag_by_geom;
+
+    if ( sp->pointtype==pt_hvcurve )
+	flags |= pconvert_flag_hvcurve;
+    _SplinePointCategorize(sp,flags);
+}
+
+static void SPLCategorizePointsKeepHV(SplinePointList *spl) {
+    Spline *spline, *first, *last=NULL;
+
+    for ( ; spl!=NULL; spl = spl->next ) {
+	first = NULL;
+	for ( spline = spl->first->next; spline!=NULL && spline!=first; spline=spline->to->next ) {
+	    SplinePointCategorizeKeepHV(spline->from);
+	    last = spline;
+	    if ( first==NULL ) first = spline;
+	}
+	if ( spline==NULL && last!=NULL )
+	    SplinePointCategorizeKeepHV(last->to);
     }
+}
+
+static void SplinePointReCategorize(SplinePoint *sp,int oldpt) {
+    sp->pointtype = oldpt;
+    SplinePointCategorizeKeepHV(sp);
 }
 
 void SplinesRemoveBetween(SplineChar *sc, SplinePoint *from, SplinePoint *to,int type) {
@@ -1331,8 +1352,8 @@ return( false );
 	    SplinePointMDFree(sc,sp);
 	}
 	if ( !SplineIsLinearMake(from->next) ) {
-	    SplinePointCategorize(from);
-	    SplinePointCategorize(to);
+	    SplinePointCategorizeKeepHV(from);
+	    SplinePointCategorizeKeepHV(to);
 	}
     } else {
 	SplineFree(from->next);
@@ -2111,7 +2132,7 @@ SplineSet *SplineCharSimplify(SplineChar *sc,SplineSet *head,
 	}
     }
     SplineSetsRemoveAnnoyingExtrema(head,.3);
-    SPLCategorizePoints(head);
+    SPLCategorizePointsKeepHV(head);
     /* printf( "nocnt=%d totcnt=%d curdif=%d incr=%d\n", nocnt_cnt, totcnt_cnt, curdiff_cnt, incr_cnt ); */ /* Debug!!! */
 return( head );
 }
