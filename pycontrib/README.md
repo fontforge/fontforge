@@ -15,7 +15,8 @@ A collection of Python automation scripts for **FontForge**, designed to streaml
    - [4. OpenType Feature Auditor for FontForge](#4-opentype-feature-auditor-for-fontforge)
    - [5. FontForge Guidelines](#5-fontforge-guidelines)
    - [6. Generate Static Family](#6-generate-static-family)
-   - [7. Other FontForge Python Scripts](#7-other-fontforge-python-scripts)
+   - [7. FontForge Glyph Alignment and Transform Plugin](#7-fontforge-glyph-alignment-and-transform-plugin)
+   - [8. Other FontForge Python Scripts](#8-other-fontforge-python-scripts)
 
 ---
 
@@ -29,7 +30,8 @@ A collection of Python automation scripts for **FontForge**, designed to streaml
 | [**OpenType Feature Auditor for FontForge**](#4-opentype-feature-auditor-for-fontforge) | `opentype_feature_auditor_fontforge.py` | A native Python diagnostic and linting tool for **FontForge** that audits OpenType Feature (`.fea`) tables, scores code quality from `0` to `100`, detects common compilation or lookup ordering bugs, and suggests class optimizations using FontForge's built-in dialog interface. | - |
 | [**FontForge Guidelines**](#5-fontforge-guidelines) | `guidelines.py` | A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Guidelines** submenu to the **Tools** menu in the Glyph window. It automatically creates and manages per-glyph horizontal, vertical, italic/angled, two-point vector, midpoint, and contour-center guidelines on a dedicated, non-exporting background layer named `glyph.guides`. | - |
 | [**Generate Static Family**](#6-generate-static-family) | `generate_static_family.py` | A Python 3 plugin for [FontForge](https://fontforge.org) that adds a **Generate Static Family** command to the **Tools** menu in the Font window. | - |
-| [**Other FontForge Python Scripts**](#7-other-fontforge-python-scripts) | `simple` & `excepthook.py` | - | - |
+| [**FontForge Glyph Alignment and Transform Plugin**](#7-fontforge-glyph-alignment-and-transform-plugin) | `GlyphAlignment.py` | This is a Python plugin for FontForge that adds quick glyph alignment and custom 2D transformation tools to the menu bar. | - |
+| [**Other FontForge Python Scripts**](#8-other-fontforge-python-scripts) | `simple` & `excepthook.py` | - | - |
 
 ---
 
@@ -373,7 +375,58 @@ This project is licensed under the **MIT License**. See the header of `generate_
 
 ---
 
-### 7. Other FontForge Python Scripts
+### 7. FontForge Glyph Alignment and Transform Plugin
+
+A lightweight Python plugin for [FontForge](https://fontforge.org) that adds 15-direction quick glyph alignment and a command-driven 2D affine transformation tool to both the Font and Glyph (Char) views. See the [README.md](https://github.com/StefanPeev/fontforge/tree/master/pycontrib/GlyphAlignment) of the Plugin.
+
+
+#### ✨ Features
+
+* **15-Direction Alignment:** Instantly align selected glyphs to any edge, corner, or center point of their em-square/advance box without altering the glyph's original advance width (`width`) or vertical advance (`vwidth`).
+* **Custom Transformation Prompt:** Execute chained mathematical transformations (translate, absolute position, scale, rotate, flip) via a single text input dialog.
+* **Batch & Single Editing:** Works seamlessly on multiple selected glyphs in the **Font View** or an active glyph in the **Char View**.
+* **Bilingual UI:** Automatically detects your system locale and displays menus and prompts in **English** or **Chinese**.
+
+#### 🛠️ Usage
+
+##### 1. Glyph Alignment (15 Directions)
+Select one or more glyphs in the Font View (or open a single glyph in the Char View) and navigate to **Tools > Glyph Alignment** to snap the glyph's bounding box to:
+
+* **Centers:** Center in Height & Width, Center in Height, Center in Width
+* **Edges:** Top, Bottom, Left, Right
+* **Edge Centers:** Center Top, Center Bottom, Center Left, Center Right
+* **Corners:** Top Left, Top Right, Bottom Left, Bottom Right
+
+##### 2. Transformation Command
+Open **Tools > Glyph Alignment > Transformation Command** to launch the input dialog. You can chain multiple commands together in a single string.
+
+#### 📄 Supported Commands
+
+| Command | Alias | Action | Example |
+| :--- | :--- | :--- | :--- |
+| `x<val>` | `xy<val>` | Move horizontally by `<val>` units | `x50`, `x-20` |
+| `y<val>` | `xy<val>` | Move vertically by `<val>` units | `y100`, `xy25` |
+| `z<val>` | `zt<val>` | Move horizontally relative to left bounding box edge | `z0` |
+| `t<val>` | `zt<val>` | Move vertically relative to bottom bounding box edge | `t10`, `zt0` |
+| `w<val>` | `wh<val>` | Scale width by factor `<val>` (around center) | `w1.5`, `w120%` |
+| `h<val>` | `hw<val>` | Scale height by factor `<val>` (around center) | `h0.8`, `wh50%` |
+| `r<deg>` | — | Rotate clockwise by `<deg>` degrees (around center) | `r45`, `r90` |
+| `l<deg>` | — | Rotate counter-clockwise by `<deg>` degrees (around center) | `l15`, `l180` |
+| `fh` | — | Flip horizontally (around center) | `fh` |
+| `fv` | — | Flip vertically (around center) | `fv` |
+
+#### 📄 Command Syntax Tips
+* **Chaining:** Separate or combine commands freely: `x20 y-10 r45` or `w120% h80% fh`.
+* **Percentages:** Append `%` to automatically divide by 100 (e.g., `w150%` is evaluated as `1.5`).
+* **Math Expressions:** Basic arithmetic (`+`, `-`, `*`, `/`, `()`) is supported inside values (e.g., `x100/2`, `r360/8`).
+
+#### 📄 License
+
+This project is open-source and free to modify and distribute.
+
+---
+
+### 8. Other FontForge Python Scripts
 
 In early 2013 this directory contained one file: `excepthook.py`.
 
