@@ -407,7 +407,7 @@ return( NULL );
 		    ch1 >>= 8;
 		    prev_cnt = 1;
 		} else /* if ( prev_cnt == 1 ) */ {
-		    ch1 |= (prev<<24);
+		    ch1 |= (int)((uint32_t)prev<<24);
 		    prev = (ch1&0xffff);
 		    ch1 = (ch1>>16)&0xffff;
 		    prev_cnt = 2;
@@ -450,7 +450,7 @@ struct enc85 {
 static void SFDEnc85(struct enc85 *enc,int ch) {
     enc->sofar[enc->pos++] = ch;
     if ( enc->pos==4 ) {
-	unsigned int val = (enc->sofar[0]<<24)|(enc->sofar[1]<<16)|(enc->sofar[2]<<8)|enc->sofar[3];
+	unsigned int val = CHR(enc->sofar[0],enc->sofar[1],enc->sofar[2],enc->sofar[3]);
 	if ( val==0 ) {
 	    fputc('z',enc->sfd);
 	    ++enc->ccnt;
@@ -484,7 +484,7 @@ static void SFDEnc85EndEnc(struct enc85 *enc) {
 return;
     for ( i=enc->pos; i<4; ++i )
 	enc->sofar[i] = 0;
-    val = (enc->sofar[0]<<24)|(enc->sofar[1]<<16)|(enc->sofar[2]<<8)|enc->sofar[3];
+    val = CHR(enc->sofar[0],enc->sofar[1],enc->sofar[2],enc->sofar[3]);
     if ( val==0 ) {
 	fputc('z',enc->sfd);
     } else {
@@ -3312,8 +3312,8 @@ static uint32_t gettag(FILE *sfd) {
 
     while ( (ch=nlgetc(sfd))==' ' );
     if ( (quoted = (ch=='\'')) ) ch = nlgetc(sfd);
-    tag = (ch<<24)|(nlgetc(sfd)<<16);
-    tag |= nlgetc(sfd)<<8;
+    tag = (int)(((uint32_t)ch<<24)|((uint32_t)nlgetc(sfd)<<16));
+    tag |= (int)((uint32_t)nlgetc(sfd)<<8);
     tag |= nlgetc(sfd);
     if ( quoted ) (void) nlgetc(sfd);
 return( tag );
@@ -3605,6 +3605,8 @@ static ImageList *SFDGetImage(FILE *sfd) {
     }
     gethex(sfd,&trans);
     image = GImageCreate((enum image_type)image_type,width,height);
+    if ( image==NULL )
+	return( NULL );
     base = image->list_len==0?image->u.image:image->u.images[0];
     img = (ImageList *)calloc(1,sizeof(ImageList));
     img->image = image;
@@ -3644,7 +3646,7 @@ static ImageList *SFDGetImage(FILE *sfd) {
 		    r = Dec85(&dec);
 		    g = Dec85(&dec);
 		    b = Dec85(&dec);
-		    *ipt++ = (a<<24)|(r<<16)|(g<<8)|b;
+		    *ipt++ = CHR(a,r,g,b);
 		}
 	    } else if ( image_type==it_true ) {
 		int *ipt = (int *) (base->data + i*base->bytes_per_line);
@@ -6775,6 +6777,7 @@ static void SFDParseChainContext(FILE *sfd,SplineFont *sf,FPST *fpst, char *tok,
 	    if ( i==1 && j==0 && strcmp(tok,"Class0:")==0 )
 		i=0;
 	    getint(sfd,&temp);
+	    if ( temp<0 ) temp = 0;	/* negative length from the file */
 	    (&fpst->nclass)[j][i] = (char *)malloc(temp+1); (&fpst->nclass)[j][i][temp] = '\0';
 	    nlgetc(sfd);	/* skip space */
 	    fread((&fpst->nclass)[j][i],1,temp,sfd);
@@ -6788,6 +6791,7 @@ static void SFDParseChainContext(FILE *sfd,SplineFont *sf,FPST *fpst, char *tok,
 	    for ( j=0; j<3; ++j ) {
 		getname(sfd,tok);
 		getint(sfd,&temp);
+		if ( temp<0 ) temp = 0;	/* negative length from the file */
 		(&fpst->rules[i].u.glyph.names)[j] = (char *)malloc(temp+1);
 		(&fpst->rules[i].u.glyph.names)[j][temp] = '\0';
 		nlgetc(sfd);	/* skip space */
@@ -6812,6 +6816,7 @@ static void SFDParseChainContext(FILE *sfd,SplineFont *sf,FPST *fpst, char *tok,
 		for ( k=0; k<(&fpst->rules[i].u.coverage.ncnt)[j]; ++k ) {
 		    getname(sfd,tok);
 		    getint(sfd,&temp);
+		    if ( temp<0 ) temp = 0;	/* negative length from the file */
 		    (&fpst->rules[i].u.coverage.ncovers)[j][k] = (char *)malloc(temp+1);
 		    (&fpst->rules[i].u.coverage.ncovers)[j][k][temp] = '\0';
 		    nlgetc(sfd);	/* skip space */
@@ -6840,6 +6845,7 @@ static void SFDParseChainContext(FILE *sfd,SplineFont *sf,FPST *fpst, char *tok,
 	  case pst_reversecoverage:
 	    getname(sfd,tok);
 	    getint(sfd,&temp);
+	    if ( temp<0 ) temp = 0;	/* negative length from the file */
 	    fpst->rules[i].u.rcoverage.replacements = (char *)malloc(temp+1);
 	    fpst->rules[i].u.rcoverage.replacements[temp] = '\0';
 	    nlgetc(sfd);	/* skip space */
@@ -6890,6 +6896,7 @@ static void SFDParseStateMachine(FILE *sfd,SplineFont *sf,ASM *sm, char *tok,int
     for ( i=4; i<sm->class_cnt; ++i ) {
 	getname(sfd,tok);
 	getint(sfd,&temp);
+	if ( temp<0 ) temp = 0;	/* negative length from the file */
 	sm->classes[i] = (char *)malloc(temp+1); sm->classes[i][temp] = '\0';
 	nlgetc(sfd);	/* skip space */
 	fread(sm->classes[i],1,temp,sfd);
@@ -6907,6 +6914,7 @@ static void SFDParseStateMachine(FILE *sfd,SplineFont *sf,ASM *sm, char *tok,int
 	    if ( temp==0 )
 		sm->state[i].u.insert.mark_ins = NULL;
 	    else {
+		if ( temp<0 ) temp = 0;	/* negative length from the file */
 		sm->state[i].u.insert.mark_ins = (char *)malloc(temp+1); sm->state[i].u.insert.mark_ins[temp] = '\0';
 		nlgetc(sfd);	/* skip space */
 		fread(sm->state[i].u.insert.mark_ins,1,temp,sfd);
@@ -6915,6 +6923,7 @@ static void SFDParseStateMachine(FILE *sfd,SplineFont *sf,ASM *sm, char *tok,int
 	    if ( temp==0 )
 		sm->state[i].u.insert.cur_ins = NULL;
 	    else {
+		if ( temp<0 ) temp = 0;	/* negative length from the file */
 		sm->state[i].u.insert.cur_ins = (char *)malloc(temp+1); sm->state[i].u.insert.cur_ins[temp] = '\0';
 		nlgetc(sfd);	/* skip space */
 		fread(sm->state[i].u.insert.cur_ins,1,temp,sfd);
@@ -8189,6 +8198,7 @@ bool SFD_GetFontMetaData( FILE *sfd,
 	    while ( (temp=nlgetc(sfd))=='\n' || temp=='\r' ); ungetc(temp,sfd);
 	    sf->mark_class_names[i] = SFDReadUTF7Str(sfd);
 	    getint(sfd,&temp);
+	    if ( temp<0 ) temp = 0;	/* negative length from the file */
 	    sf->mark_classes[i] = (char *)malloc(temp+1); sf->mark_classes[i][temp] = '\0';
 	    nlgetc(sfd);	/* skip space */
 	    fread(sf->mark_classes[i],1,temp,sfd);
@@ -8206,6 +8216,7 @@ bool SFD_GetFontMetaData( FILE *sfd,
 	    while ( (temp=nlgetc(sfd))=='\n' || temp=='\r' ); ungetc(temp,sfd);
 	    sf->mark_set_names[i] = SFDReadUTF7Str(sfd);
 	    getint(sfd,&temp);
+	    if ( temp<0 ) temp = 0;	/* negative length from the file */
 	    sf->mark_sets[i] = (char *)malloc(temp+1); sf->mark_sets[i][temp] = '\0';
 	    nlgetc(sfd);	/* skip space */
 	    fread(sf->mark_sets[i],1,temp,sfd);
@@ -8479,7 +8490,7 @@ static SplineFont *SFD_GetFont( FILE *sfd,SplineFont *cidmaster,char *tok,
     orig_pos = 0;		/* Only used for compatibility with extremely old sfd files */
 
     sf = SplineFontEmpty();
-    if ( sfdversion>0 && sfdversion<2 ) {
+    if ( sfdversion<2 ) {
 	/* If it's an old style sfd file with old style features we need some */
 	/*  extra data space to do the conversion from old to new */
 	sf = (SplineFont *)realloc(sf,sizeof(SplineFont1));
@@ -8641,16 +8652,19 @@ static SplineFont *SFD_GetFont( FILE *sfd,SplineFont *cidmaster,char *tok,
                 return NULL;
 	    }
 	    getint(sfd,&imax);
+	    if ( imax<0 ) imax = 0;	/* negative length from the file */
 	    ((SplineFont1 *) sf)->sli_cnt = imax;
 	    ((SplineFont1 *) sf)->script_lang = (struct script_record **)malloc((imax+1)*sizeof(struct script_record *));
 	    ((SplineFont1 *) sf)->script_lang[imax] = NULL;
 	    for ( i=0; i<imax; ++i ) {
 		getint(sfd,&jmax);
+		if ( jmax<0 ) jmax = 0;	/* negative length from the file */
 		((SplineFont1 *) sf)->script_lang[i] = (struct script_record *)malloc((jmax+1)*sizeof(struct script_record));
 		((SplineFont1 *) sf)->script_lang[i][jmax].script = 0;
 		for ( j=0; j<jmax; ++j ) {
 		    ((SplineFont1 *) sf)->script_lang[i][j].script = gettag(sfd);
 		    getint(sfd,&kmax);
+		    if ( kmax<0 ) kmax = 0;	/* negative length from the file */
 		    ((SplineFont1 *) sf)->script_lang[i][j].langs = (uint32_t *)malloc((kmax+1)*sizeof(uint32_t));
 		    ((SplineFont1 *) sf)->script_lang[i][j].langs[kmax] = 0;
 		    for ( k=0; k<kmax; ++k ) {
@@ -8676,7 +8690,7 @@ static SplineFont *SFD_GetFont( FILE *sfd,SplineFont *cidmaster,char *tok,
 	    AnchorClass *lastan = NULL, *an;
 	    int old = strchr(tok,'2')==NULL;
 	    while ( (name=SFDReadUTF7Str(sfd))!=NULL ) {
-		an = (AnchorClass *)chunkalloc(old ? sizeof(AnchorClass1) : sizeof(AnchorClass));
+		an = (AnchorClass *)chunkalloc(sizeof(AnchorClass1));
 		an->name = name;
 		if ( old ) {
 		    getname(sfd,tok);
@@ -8686,7 +8700,7 @@ static SplineFont *SFD_GetFont( FILE *sfd,SplineFont *cidmaster,char *tok,
 			if ( tok[1]=='\0' ) { tok[1]=' '; tok[2] = 0; }
 			if ( tok[2]=='\0' ) { tok[2]=' '; tok[3] = 0; }
 			if ( tok[3]=='\0' ) { tok[3]=' '; tok[4] = 0; }
-			((AnchorClass1 *) an)->feature_tag = (tok[0]<<24) | (tok[1]<<16) | (tok[2]<<8) | tok[3];
+			((AnchorClass1 *) an)->feature_tag = CHR(tok[0], tok[1], tok[2], tok[3]);
 		    }
 		    while ( (ch=nlgetc(sfd))==' ' || ch=='\t' );
 		    ungetc(ch,sfd);
@@ -8773,6 +8787,7 @@ static SplineFont *SFD_GetFont( FILE *sfd,SplineFont *cidmaster,char *tok,
 	    ord = (struct table_ordering *)chunkalloc(sizeof(struct table_ordering));
 	    ord->table_tag = gettag(sfd);
 	    getint(sfd,&temp);
+	    if ( temp<0 ) temp = 0;	/* negative length from the file */
 	    ord->ordered_features = (uint32_t *)malloc((temp+1)*sizeof(uint32_t));
 	    ord->ordered_features[temp] = 0;
 	    for ( i=0; i<temp; ++i ) {

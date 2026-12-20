@@ -553,7 +553,7 @@ static int32_t getuint32(FILE *ttf) {
     int ch4 = getc(ttf);
     if ( ch4==EOF )
 return( EOF );
-return( (ch1<<24)|(ch2<<16)|(ch3<<8)|ch4 );
+return( CHR(ch1,ch2,ch3,ch4) );
 }
 
 static int short_too_long_warned = 0;
@@ -3516,7 +3516,13 @@ docs are wrong.
 	os2->maxContext = 1;	/* Kerning will set this to 2, ligature to whatever */
     }
 
-    if ( os2->version>=3 && os2->v3_avgCharWid!=0 )
+    int width = SFOneWidth(sf);
+    if ( width>0 )
+        // OS/2 table specification predates dual-pitch fonts, but according to
+        // user reports, applications like Notepad expect to find the single
+        // pitch value in this field, and not any computed average.
+        os2->avgCharWid = width;
+    else if ( os2->version>=3 && os2->v3_avgCharWid!=0 )
 	os2->avgCharWid = os2->v3_avgCharWid;
     else if ( os2->v1_avgCharWid!=0 )
 	os2->avgCharWid = os2->v1_avgCharWid;

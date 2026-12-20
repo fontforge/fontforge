@@ -29,6 +29,7 @@
 #define FONTFORGE_INTL_H
 
 #include <fontforge-config.h>
+#include <stdbool.h>
 
 #if !defined( HAVE_LIBINTL_H )
 
@@ -54,6 +55,13 @@
 
 #else /* HAVE_LIBINTL_H */
 
+# ifdef __cplusplus
+/* On Windows <libintl.h> replaces sprintf() and friends with versions that
+ * support positional arguments (%1$s) by defining macros. <cstdio> #undef's
+ * these macros, so it must be included first, or translated format strings
+ * are printed verbatim. */
+#  include <cstdio>
+# endif
 # include <libintl.h>
 # define _(str)			gettext(str)
 # define P_(str1,str_non1,n)	ngettext(str1,str_non1,n)
@@ -76,6 +84,7 @@ extern "C" {
 
 char *sgettext(const char *msgid);
 void gettext_locale(char *buffer, int size);
+bool gettext_locale_is_rtl();
 
 #ifdef __cplusplus
 }

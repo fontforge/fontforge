@@ -1333,7 +1333,7 @@ static int getint32(FILE *file) {
     int val = getc(file);
     val |= (getc(file)<<8);
     val |= (getc(file)<<16);
-    val |= (getc(file)<<24);
+    val |= (int)((uint32_t)getc(file)<<24);
 return( val );
 }
 
@@ -1348,7 +1348,7 @@ static int getformint32(FILE *file,int format) {
 	val = getc(file);
 	val |= (getc(file)<<8);
 	val |= (getc(file)<<16);
-	val |= (getc(file)<<24);
+	val |= (int)((uint32_t)getc(file)<<24);
     }
 return( val );
 }
@@ -1495,11 +1495,11 @@ return(-2);
 	    dummy->props[i].u.str = copy(props[i].value);
 	    dummy->props[i].type  = prt_string | prt_property;
 	    if ( strcmp(props[i].name,"FAMILY_NAME")==0 )
-		strcpy(family,props[i].value);
+		{ strncpy(family,props[i].value,99); family[99]='\0'; }
 	    else if ( strcmp(props[i].name,"WEIGHT_NAME")==0 )
 		strncpy(weight,props[i].value,sizeof(weight)-1);
 	    else if ( strcmp(props[i].name,"FULL_NAME")==0 )
-		strcpy(full,props[i].value);
+		{ strncpy(full,props[i].value,299); full[299]='\0'; }
 	    else if ( strcmp(props[i].name,"SLANT")==0 )
 		strncpy(italic,props[i].value,sizeof(italic)-1);
 	    else if ( strcmp(props[i].name,"CHARSET_REGISTRY")==0 )
@@ -1508,7 +1508,7 @@ return(-2);
 		enc = strtol(props[i].value,NULL,10);
 	    else if ( strcmp(props[i].name,"FONT")==0 ) {
 		dummy->props[i].type = prt_atom;
-		if ( sscanf(props[i].value,"-%*[^-]-%[^-]-%[^-]-%[^-]-%*[^-]-",
+		if ( sscanf(props[i].value,"-%*[^-]-%99[^-]-%100[^-]-%100[^-]-%*[^-]-",
 			family, weight, italic )!=0 ) {
 		    for ( pt = props[i].value, dash_cnt=0; *pt && dash_cnt<7; ++pt )
 			if ( *pt=='-' ) ++dash_cnt;
@@ -1555,10 +1555,10 @@ return(-2);
 	strcpy(italic,"Oblique");
     else if ( strmatch(italic,"R")==0 )
 	strcpy(italic,"");		/* Ignore roman */
-    sprintf(mods,"%s%s", weight, italic );
+    snprintf(mods,200,"%s%s", weight, italic );
     if ( full[0]=='\0' ) {
 	if ( *mods )
-	    sprintf(full,"%s-%s", family, mods );
+	    snprintf(full,300,"%s-%s", family, mods );
 	else
 	    strcpy(full,family);
     }
@@ -1746,8 +1746,12 @@ static void PcfReadEncodingsNames(FILE *file,struct toc *toc,SplineFont *sf,
 	for ( i=0; i<cnt; ++i )
 	    offsets[i] = getformint32(file,format);
 	stringsize = getformint32(file,format);
-	string = malloc(stringsize);
-	fread(string,1,stringsize,file);
+	if ( stringsize<0 ) stringsize = 0;
+	string = malloc((size_t)stringsize+1);
+	if ( string!=NULL ) {
+	    fread(string,1,stringsize,file);
+	    string[stringsize] = '\0';
+	}
     }
     if ( pcfSeekToType(file,toc,PCF_BDF_ENCODINGS) &&
 	    ((format = getint32(file))&PCF_FORMAT_MASK)==PCF_DEFAULT_FORMAT ) {
@@ -1760,7 +1764,7 @@ static void PcfReadEncodingsNames(FILE *file,struct toc *toc,SplineFont *sf,
 	tot = (max2-min2+1)*(max1-min1+1);
 	for ( i=0; i<tot; ++i ) {
 	    glyph = getformint16(file,format);
-	    if ( glyph!=0xffff && glyph<b->glyphcnt ) {
+	    if ( glyph>=0 && glyph!=0xffff && glyph<b->glyphcnt ) {
 		encs[glyph] = (i/(max2-min2+1) + min2)*256 +
 					(i%(max2-min2+1) + min1);
 	    }
@@ -1769,7 +1773,7 @@ static void PcfReadEncodingsNames(FILE *file,struct toc *toc,SplineFont *sf,
     cnt = b->glyphcnt;
     for ( i=0; i<cnt; ++i ) {
 	const char *name;
-	if ( string!=NULL ) name = string+offsets[i];
+	if ( string!=NULL && offsets[i]>=0 && offsets[i]<stringsize ) name = string+offsets[i];
 	else name = ".notdef";
 	encs[i] = figureProperEncoding(sf,map,b,encs[i],name,-1,-1,encname);
 	if ( encs[i]!=-1 ) {
@@ -2416,10 +2420,30 @@ SplineFont *SFFromBDF(char *filename,int ispk,int toback) {
     SplineFont *sf = SplineFontBlank(256);
     EncMap *map = EncMapNew(256,256,&custom);
     BDFFont *bdf;
+    const char *version;
 
     sf->onlybitmaps = true;
     bdf = SFImportBDF(sf,filename,ispk,toback, map);
     sf->map = map;
+    if ( bdf!=NULL && bdf!=(BDFFont *) -1 &&
+	    (version = BdfPropHasString(bdf,"FONT_VERSION",NULL))!=NULL &&
+	    *version!='\0' && strpbrk(version,"\r\n")==NULL ) {
+	free(sf->version);
+	sf->version = utf8_valid(version) ? copy(version) : latin1_2_utf8_copy(version);
+	/* Preserve the default SFNT revision for imported labels that cannot
+	 * be represented by sethead's signed 16.16 conversion. */
+	const char *pt = sf->version;
+	while ( *pt && !isdigit((unsigned char) *pt) && *pt!='.' ) ++pt;
+	if ( *pt ) {
+	    double dval;
+	    locale_t tmplocale = NULL, oldlocale = NULL;
+	    switch_to_c_locale(&tmplocale,&oldlocale);
+	    dval = strtod(pt,NULL);
+	    switch_to_old_locale(&tmplocale,&oldlocale);
+	    if ( !(dval<32768) )
+		sf->sfntRevision = 0x00010000;
+	}
+    }
     if ( bdf==(BDFFont *) -1 )
 	/* Do Nothing: User cancelled a load of a duplicate pixelsize */;
     else if ( toback && bdf!=NULL )

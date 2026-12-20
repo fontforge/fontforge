@@ -562,26 +562,41 @@ void utf82u_strcat(unichar_t *to,const char *from) {
     utf82u_strcpy(to+u_strlen(to),from);
 }
 
-char *u2utf8_strncpy(char *utf8buf,const unichar_t *ubuf,int len, int idpb_flags) {
-/* Copy unichar string 'ubuf' into utf8 buffer string 'utf8buf' */
+char* u2utf8_strncpy(char* utf8buf, const unichar_t* ubuf, int len,
+                     int idpb_flags) {
+    /* Copy unichar string 'ubuf' into utf8 buffer string 'utf8buf' */
     char *pt = utf8buf, *pt2 = pt;
 
     assert(utf8buf != NULL);
 
-    if ( ubuf!=NULL ) {
-	while ( *ubuf && (pt2=utf8_idpb(pt,*ubuf++,idpb_flags)) && --len )
-		pt = pt2;
-
-	if ( pt2 )
-		pt = pt2;
-	else if ( *ubuf )
-		TRACE("u2utf8_copyn: truncated on invalid char 0x%x\n", ubuf[-1]);
-
-	*pt = '\0';
-	return( utf8buf );
+    if (ubuf != NULL) {
+        if (len > 0) {
+            char* end = utf8buf + len - 1; /* Reserve 1 byte for the NUL */
+            while (*ubuf && pt < end) {
+                uint32_t ch = *ubuf;
+                int seqlen = (ch < 0x80)      ? 1
+                             : (ch < 0x800)   ? 2
+                             : (ch < 0x10000) ? 3
+                                              : 4;
+                if (pt + seqlen > end) break;
+                pt = utf8_idpb(pt, *ubuf++, idpb_flags);
+            }
+        } else {
+            /* len < 0: no bound (u2utf8_strcpy; caller must ensure capacity) */
+            while (*ubuf && (pt2 = utf8_idpb(pt, *ubuf++, idpb_flags))) {
+                pt = pt2;
+            }
+            if (pt2)
+                pt = pt2;
+            else if (*ubuf)
+                TRACE("u2utf8_copyn: truncated on invalid char 0x%x\n",
+                      ubuf[-1]);
+        }
+        *pt = '\0';
+        return (utf8buf);
     }
 
-    return( NULL );
+    return (NULL);
 }
 
 char *u2utf8_strcpy(char *utf8buf,const unichar_t *ubuf) {

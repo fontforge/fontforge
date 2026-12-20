@@ -41,15 +41,30 @@ PYTHON=python$PYVER
 pycruft=$(realpath $(dirname $PYLIB)/../../..)
 
 echo "pycruft: $pycruft"
-mkdir -p $APPDIR/Contents/Frameworks
-cp -a $pycruft/Python.framework $APPDIR/Contents/Frameworks
+if [[ "$(uname -m)" == "x86_64" ]]; then
+    mkdir -p "$APPDIR/Contents/Frameworks/Python.framework/Versions/$PYVER"
+    rsync -a --copy-unsafe-links "$pycruft/Python.framework/Versions/$PYVER/" "$APPDIR/Contents/Frameworks/Python.framework/Versions/$PYVER/"
+
+    # MacPorts removes these framework links so multiple Python versions can coexist.
+    ln -s "$PYVER" "$APPDIR/Contents/Frameworks/Python.framework/Versions/Current"
+    ln -s Versions/Current/Python "$APPDIR/Contents/Frameworks/Python.framework/Python"
+    ln -s Versions/Current/Resources "$APPDIR/Contents/Frameworks/Python.framework/Resources"
+    if [ -d "$APPDIR/Contents/Frameworks/Python.framework/Versions/$PYVER/Headers" ]; then
+        ln -s Versions/Current/Headers "$APPDIR/Contents/Frameworks/Python.framework/Headers"
+    fi
+else
+    mkdir -p "$APPDIR/Contents/Frameworks/Python.framework"
+    rsync -a --copy-unsafe-links "$pycruft/Python.framework/" "$APPDIR/Contents/Frameworks/Python.framework/"
+fi
+
 pushd $APPDIR/Contents/Frameworks/Python.framework/Versions/$PYVER/lib/$PYTHON/
 rm site-packages || rm -rf site-packages
 ln -s ../../../../../../Resources/opt/local/$PY_DLLS_PATH
 popd
 
 pushd $APPDIR/Contents/Resources/opt/local/$PY_DLLS_PATH
-cp -Rn "$pycruft/Python.framework/Versions/$PYVER/lib/$PYTHON/site-packages/" .
+rsync -a --copy-unsafe-links --ignore-existing \
+    "$pycruft/Python.framework/Versions/$PYVER/lib/$PYTHON/site-packages/" .
 popd
 
 find "$APPDIR/Contents/Frameworks/Python.framework" -type f -name '*.pyc' | xargs rm -rf

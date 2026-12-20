@@ -185,7 +185,7 @@ Other font links
 * `Most recent cid2code tables that I'm aware of <ftp://ftp.oreilly.com/pub/examples/nutshell/cjkv/adobe>`__
 * PANOSE
 
-  * `PANOSE Classification Metrics Guide <http://panose.com>`__ by Hewlett-Packard
+  * `PANOSE Classification Metrics Guide <https://monotype.github.io/panose>`__ by Hewlett-Packard
     Corporation, 1991 - 1997
   * `PANOSE structure (Windows) <https://msdn.microsoft.com/en-us/library/windows/desktop/dd162774(v=vs.85).aspx>`__
   * `PANOSE: An Ideal Typeface Matching System for the Web <https://www.w3.org/Printing/stevahn.html>`__

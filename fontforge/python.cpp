@@ -31,6 +31,13 @@
 
 #ifndef _NO_PYTHON
 
+#include <algorithm>
+#include <fstream>
+#include <memory>
+#include <sstream>
+#include <string>
+#include <vector>
+
 #include "autohint.h"
 #include "autotrace.h"
 #include "autowidth2.h"
@@ -97,10 +104,6 @@
 #include <sys/types.h>
 #include "ffunistd.h"
 #include <wchar.h>
-
-#include <algorithm>
-#include <string>
-#include <vector>
 
 #ifdef __cplusplus
 extern "C" {
@@ -469,7 +472,7 @@ return( BAD_TAG );
 	    }
 	}
     }
-return( (foo[0]<<24) | (foo[1]<<16) | (foo[2]<<8) | foo[3] );
+return( CHR(foo[0], foo[1], foo[2], foo[3]) );
 }
 
 static uint32_t StrObjToTag(PyObject *obj, int *was_mac) {
@@ -1091,7 +1094,7 @@ Py_RETURN_NONE;
 struct python_import_export *py_ie;
 static int ie_cnt, ie_max;
 
-void PyFF_SCImport(SplineChar *sc,int ie_index,char *filename,
+void PyFF_SCImport(SplineChar *sc,int ie_index,const char *filename,
 	int layer, int clear) {
     int toback = layer!=ly_fore;
     PyObject *arglist, *result, *glyph = PySC_From_SC(sc);
@@ -1121,7 +1124,7 @@ return;
 	PyErr_Print();
 }
 
-void PyFF_SCExport(SplineChar *sc,int ie_index,char *filename,int layer) {
+void PyFF_SCExport(SplineChar *sc,int ie_index,const char *filename,int layer) {
     PyObject *arglist, *result, *glyph = PySC_From_SC(sc);
 
     if ( ie_index>=ie_cnt )
@@ -8792,9 +8795,93 @@ return(NULL);
 Py_RETURN( self );
 }
 
+static bool prepare_input(PyObject* filename_or_blob, const char*& type,
+                          std::string& filename, FILE*& file,
+                          std::unique_ptr<std::istream>& stream) {
+    if (PyBytes_Check(filename_or_blob)) {
+        if (type == NULL) {
+            PyErr_Format(PyExc_TypeError,
+                         "Type must be specified when importing from bytes");
+            return false;
+        } else if (strcasecmp(type, "svg") != 0) {
+            PyErr_Format(
+                PyExc_TypeError,
+                "Only 'svg' type is supported when importing from bytes");
+            return false;
+        } else {
+            stream = std::make_unique<std::istringstream>(
+                std::string(PyBytes_AsString(filename_or_blob),
+                            PyBytes_Size(filename_or_blob)));
+        }
+    } else if (PyByteArray_Check(filename_or_blob)) {
+        if (type == NULL) {
+            PyErr_Format(
+                PyExc_TypeError,
+                "Type must be specified when importing from bytearray");
+            return false;
+        } else if (strcasecmp(type, "svg") != 0) {
+            PyErr_Format(
+                PyExc_TypeError,
+                "Only 'svg' type is supported when importing from bytearray");
+            return false;
+        } else {
+            stream = std::make_unique<std::istringstream>(
+                std::string(PyByteArray_AsString(filename_or_blob),
+                            PyByteArray_Size(filename_or_blob)));
+        }
+    } else if (PyUnicode_Check(filename_or_blob)) {
+        if (type != NULL) {
+            PyErr_Format(PyExc_TypeError,
+                         "The type is derived from extension when exporting to "
+                         "file, it should not be specified");
+            return false;
+        }
+        char* tmp = utf82def_copy(PyUnicode_AsUTF8(filename_or_blob));
+        if (tmp == NULL) {
+            // Deliver the exception from PyUnicode_AsUTF8().
+            return false;
+        }
+        filename = tmp;
+        free(tmp);
+
+        /* Check if the file exists and is readable */
+        if (ff_access(filename.c_str(), R_OK) != 0) {
+            PyErr_SetFromErrnoWithFilename(PyExc_IOError, filename.c_str());
+            return false;
+        }
+
+        size_t dot_pos = filename.rfind('.');
+        if (dot_pos != std::string::npos)
+            type = filename.c_str() + dot_pos + 1;
+        else
+            type = filename.c_str();
+    } else {
+        PyErr_Format(
+            PyExc_TypeError,
+            "The first argument must be a buffer or a string (filename)");
+        return false;
+    }
+
+    bool is_svg = (strcasecmp(type, "svg") == 0);
+    bool is_plate = (strcasecmp(type, "plate") == 0);
+    if (is_svg) {
+        if (!stream)
+            stream =
+                std::make_unique<std::ifstream>(filename, std::ios::binary);
+    } else if (is_plate)
+        file = fopen(filename.c_str(), "r");
+
+    if (is_svg && stream->fail() || is_plate && file == NULL) {
+        PyErr_SetFromErrnoWithFilename(PyExc_IOError, filename.c_str());
+        return false;
+    }
+
+    return true;
+}
+
 static const char *glyph_import_keywords[] = { "filename", "correctdir",
     "simplify", "handle_clip", "handle_eraser", "scale", "accuracy",
-    "default_joinlimit", "usesystem", "asksystem", "dimensions", NULL };
+    "default_joinlimit", "usesystem", "asksystem", "dimensions", "type", NULL };
 
 /* Legacy PostScript importing flags */
 static struct flaglist import_ps_flags[] = {
@@ -8808,9 +8895,11 @@ static struct flaglist import_ps_flags[] = {
 static PyObject *PyFFGlyph_import(PyObject *self, PyObject *args,
                                   PyObject *keywds) {
     ImportParams ip, *ipp;
-    char *filename;
-    char *locfilename = NULL, *pt;
-    PyObject *flags=NULL;
+    std::string locfilename;
+    const char *type=NULL;
+    FILE *file=NULL;
+    PyObject *filename_or_blob=NULL, *flags=NULL;
+    std::unique_ptr<std::istream> stream;
     int psflags, use_system = false, ask_system = false;
     bigreal jl_tmp = -1;
     SplineChar *sc = PyFF_Glyph_GetSC((PyFF_Glyph *) self);
@@ -8821,12 +8910,12 @@ static PyObject *PyFFGlyph_import(PyObject *self, PyObject *args,
     InitImportParams(&ip);
 
     if ( !PyArg_ParseTupleAndKeywords(args, keywds,
-                "s|$pppppddppp", (char**)glyph_import_keywords, &filename,
+                "O|$pppppddppps", (char**)glyph_import_keywords, &filename_or_blob,
                 &ip.correct_direction, &ip.simplify, &ip.clip, &ip.erasers,
                 &ip.scale, &ip.accuracy_target, &jl_tmp, &use_system,
-		&ask_system, &ip.dimensions) ) {
+		&ask_system, &ip.dimensions, &type) ) {
 	PyErr_Clear();
-	if ( !PyArg_ParseTuple(args,"s|O",&filename, &flags) )
+	if ( !PyArg_ParseTuple(args,"O|O",&filename_or_blob, &flags) )
 	    return NULL;
 	psflags = FlagsFromTuple(flags, import_ps_flags,
 	                         "PostScript import flag");
@@ -8837,14 +8926,8 @@ static PyObject *PyFFGlyph_import(PyObject *self, PyObject *args,
 	if ( psflags & 2 )
 	    ip.correct_direction = true;
     }
-    locfilename = utf82def_copy(filename);
-
-    /* Check if the file exists and is readable */
-    if ( ff_access(locfilename,R_OK)!=0 ) {
-	PyErr_SetFromErrnoWithFilename(PyExc_IOError,locfilename);
-	free(locfilename);
-	return NULL;
-    }
+    if (!prepare_input(filename_or_blob, type, locfilename, file, stream))
+        return NULL;
 
     if ( use_system || ask_system ) {
 	ipp = ImportParamsState();
@@ -8853,43 +8936,35 @@ static PyObject *PyFFGlyph_import(PyObject *self, PyObject *args,
     } else
 	ipp = &ip;
 
-    pt = strrchr(locfilename,'.');
-    if ( pt==NULL ) pt=locfilename;
-
-    if ( strcasecmp(pt,".eps")==0 || strcasecmp(pt,".ps")==0 || strcasecmp(pt,".art")==0 ) {
-	SCImportPS(sc,((PyFF_Glyph *) self)->layer,locfilename,false,ipp);
+    if ( strcasecmp(type,"eps")==0 || strcasecmp(type,"ps")==0 || strcasecmp(type,"art")==0 ) {
+	SCImportPS(sc,((PyFF_Glyph *) self)->layer,locfilename.c_str(),false,ipp);
     }
-    else if ( strcasecmp(pt,".svg")==0 ) {
-	SCImportSVG(sc,((PyFF_Glyph *) self)->layer,locfilename,NULL,0,false,ipp);
+    else if ( strcasecmp(type,"svg")==0 ) {
+	SCImportSVG(sc,((PyFF_Glyph *) self)->layer,locfilename.c_str(),NULL,0,&stream,false,ipp);
     }
-    else if ( strcasecmp(pt,".glif")==0 ) {
-	SCImportGlif(sc,((PyFF_Glyph *) self)->layer,locfilename,NULL,0,false,ipp);
+    else if ( strcasecmp(type,"glif")==0 ) {
+	SCImportGlif(sc,((PyFF_Glyph *) self)->layer,locfilename.c_str(),NULL,0,false,ipp);
     }
-    else if ( strcasecmp(pt,".plate")==0 ) {
-	FILE *plate = fopen(locfilename,"r");
-	if ( plate==NULL ) {
-	    PyErr_SetFromErrnoWithFilename(PyExc_IOError,locfilename);
-	    free(locfilename);
+    else if ( strcasecmp(type,"plate")==0 ) {
+	if ( file==NULL ) {
 return( NULL );
 	}
 	else {
-	    SCImportPlateFile(sc,((PyFF_Glyph *) self)->layer,plate,false,ipp);
-	    fclose(plate);
+	    SCImportPlateFile(sc,((PyFF_Glyph *) self)->layer,file,false,ipp);
+	    fclose(file);
 	}
     } /* else if ( strcasecmp(pt,".fig")==0 )*/
     else {
-	GImage *image = GImageRead(locfilename);
+	GImage *image = GImageRead(locfilename.c_str());
 	int ly = ((PyFF_Glyph *) self)->layer;
 	if ( image==NULL ) {
-	    PyErr_Format(PyExc_EnvironmentError, "Could not load image file \"%s\"", locfilename );
-	    free(locfilename);
+	    PyErr_Format(PyExc_EnvironmentError, "Could not load image file \"%s\"", locfilename.c_str() );
 return(NULL);
 	}
 	if ( !sc->layers[ly].background )
 	    ly = ly_back;
 	SCAddScaleImage(sc,image,false,ly,ipp);
     }
-    free( locfilename );
 Py_RETURN( self );
 }
 
@@ -12838,34 +12913,53 @@ return( NULL );
 return( tuple );
 }
 
+/* Accepts a tuple or list of sizes, each one an int (pixelsize, or     */
+/*  (bitmap_depth<<16)|pixelsize). For compatibility with older scripts  */
+/*  a size may also be wrapped in a 1-tuple, e.g. ((8,),(16,)).          */
 static int bitmapper(PyFF_Font *self,PyObject *value,int isavail) {
-    int cnt, i;
-    int *sizes;
+    Py_ssize_t cnt, i;
+    PyObject *seq, *item;
+    long size;
 
     if ( CheckIfFontClosed(self) )
 return(-1);
 
-    cnt = PyTuple_Size(value);
-    if ( PyErr_Occurred())
+    seq = PySequence_Fast(value, "Bitmap sizes must be a tuple or a list of integers");
+    if ( seq==NULL )
 return( -1 );
-    sizes = (int *)malloc((cnt+1)*sizeof(int));
+    cnt = PySequence_Fast_GET_SIZE(seq);
+    std::vector<int32_t> sizes(cnt+1);
     for ( i=0; i<cnt; ++i ) {
-	sizes[i] = PyLong_AsLong(PyTuple_GetItem(value,i));
-	if (PyErr_Occurred() && !PyArg_ParseTuple(PyTuple_GetItem(value,i),"i", &sizes[i])) {
-	    free(sizes);
+	item = PySequence_Fast_GET_ITEM(seq,i);
+	if ( PyTuple_Check(item) && PyTuple_GET_SIZE(item)==1 )
+	    item = PyTuple_GET_ITEM(item,0);
+	if ( !PyLong_Check(item) ) {
+	    PyErr_Format(PyExc_TypeError, "Bitmap sizes must be integers, not %s",
+		    Py_TYPE(item)->tp_name);
+	    Py_DECREF(seq);
 return( -1 );
 	}
+	size = PyLong_AsLong(item);
+	if ( size==-1 && PyErr_Occurred() ) {
+	    Py_DECREF(seq);
+return( -1 );
+	}
+	if ( size<=0 || size>INT_MAX ) {
+	    PyErr_Format(PyExc_ValueError, "Invalid bitmap size: %ld", size);
+	    Py_DECREF(seq);
+return( -1 );
+	}
+	sizes[i] = (int32_t) size;
 	if ( (sizes[i]>>16)==0 )
 	    sizes[i] |= 0x10000;
     }
     sizes[i] = 0;
+    Py_DECREF(seq);
 
-    if ( !BitmapControl(self->fv,sizes,isavail,false) ) {
-	free(sizes);
+    if ( !BitmapControl(self->fv,sizes.data(),isavail,false) ) {
 	PyErr_Format(PyExc_EnvironmentError, "Bitmap operation failed");
 return( -1 );
     }
-    free(sizes);
 return( 0 );
 }
 
@@ -15770,9 +15864,15 @@ Py_RETURN(self);
 }
 
 static PyObject *PyFFFont_regenBitmaps(PyFF_Font *self,PyObject *args) {
+    PyObject *sizes = args;
+
     if ( CheckIfFontClosed(self) )
 return (NULL);
-    if ( bitmapper(self,args,false)==-1 )
+    /* Documented as regenBitmaps(tuple_of_sizes), but regenBitmaps(8,16) */
+    /*  has always worked too: accept both */
+    if ( PyTuple_GET_SIZE(args)==1 && !PyLong_Check(PyTuple_GET_ITEM(args,0)) )
+	sizes = PyTuple_GET_ITEM(args,0);
+    if ( bitmapper(self,sizes,false)==-1 )
 return( NULL );
 
 Py_RETURN(self);

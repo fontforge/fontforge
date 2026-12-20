@@ -27,10 +27,16 @@
 
 #include <fontforge-config.h>
 
+#include <fstream>
+#include <istream>
+#include <memory>
+#include <sstream>
+
 #include "svg.h"
 
 #include "autohint.h"
 #include "cvimages.h"
+#include "cvundoes.h"
 #include "dumppfa.h"
 #include "encoding.h"
 #include "ffglib_compat.h"
@@ -1055,7 +1061,7 @@ return( ret );
 #define SVGMINLRPAD 10
 
 int _ExportSVG(FILE *svg,SplineChar *sc,int layer,ExportParams *ep) {
-    char *end;
+    const char *end;
     int em_size, xstart, xend, ascent;
     real trans[6] = { 1.0, 0.0, 0.0, 1.0, 0.0, 0.0 };
     DBounds b;
@@ -1191,7 +1197,7 @@ return( ret );
 /*  be embedded within another xml/html document there may be several of them */
 /*  and there may be several fonts within each */
 static int _FindSVGFontNodes(xmlNodePtr node,xmlNodePtr *fonts,int cnt, int max,
-	char *nodename) {
+	const char *nodename) {
     if ( xmlStrcmp(node->name,(const xmlChar *) nodename)==0 ) {
 	if ( strcmp(nodename,"svg")==0 )
 	    nodename = "font";
@@ -1214,7 +1220,7 @@ static xmlNodePtr *FindSVGFontNodes(xmlDocPtr doc) {
     xmlNodePtr *fonts=NULL;
     int cnt;
 
-    fonts = calloc(100,sizeof(xmlNodePtr));	/* If the file has more than 100 fonts in it then it's foolish to expect the user to pick out one, so let's limit ourselves to 100 */
+    fonts = (xmlNodePtr *) calloc(100,sizeof(xmlNodePtr));	/* If the file has more than 100 fonts in it then it's foolish to expect the user to pick out one, so let's limit ourselves to 100 */
     cnt = _FindSVGFontNodes(xmlDocGetRootElement(doc),fonts,0,100,"svg");
     if ( cnt==0 ) {
 	free(fonts);
@@ -1231,7 +1237,7 @@ static xmlNodePtr SVGPickFont(xmlNodePtr *fonts,char *filename) {
     int choice;
 
     for ( cnt=0; fonts[cnt]!=NULL; ++cnt);
-    names = malloc((cnt+1)*sizeof(char *));
+    names = (char **) malloc((cnt+1)*sizeof(char *));
     for ( cnt=0; fonts[cnt]!=NULL; ++cnt) {
 	name = xmlGetProp(fonts[cnt],(xmlChar *) "id");
 	if ( name==NULL ) {
@@ -1297,7 +1303,7 @@ static void SVGTraceArc(SplineSet *cur,BasePoint *current,
     if ( rx!=0 && ry!=0 ) {
 	/* Page 647 in the SVG 1.1 spec describes how to do this */
 	/* This is Appendix F (Implementation notes) section 6.5 */
-	ang = (BasePoint) { cos(axisrot), sin(axisrot) };
+	ang = BasePoint{ (real) cos(axisrot), (real) sin(axisrot) };
 	x1p = ang.x*(current->x-x)/2 + ang.y*(current->y-y)/2;
 	y1p =-ang.y*(current->x-x)/2 + ang.x*(current->y-y)/2;
 	/* Correct for bad radii */
@@ -1321,8 +1327,8 @@ static void SVGTraceArc(SplineSet *cur,BasePoint *current,
 	    cxp = factor*(rx*y1p)/ry;
 	    cyp =-factor*(ry*x1p)/rx;
 	}
-	c = (BasePoint) { ang.x*cxp - ang.y*cyp + (current->x+x)/2,
-	                  ang.y*cxp + ang.x*cyp + (current->y+y)/2 };
+	c = BasePoint{ (real) (ang.x*cxp - ang.y*cyp + (current->x+x)/2),
+	               (real) (ang.y*cxp + ang.x*cyp + (current->y+y)/2) };
 	// SSAppendArc is parameterized by start and end tangent angle
 	// To convert start and end points to tangent angles it is easiest
 	// to average the angles from the foci to the point. That average
@@ -1339,7 +1345,7 @@ static void SVGTraceArc(SplineSet *cur,BasePoint *current,
 	tmp = *current;
 	ut_fm = BP90CW(NormVec(BPAdd(NormVec(BPSub(tmp, foc1)),
 	                             NormVec(BPSub(tmp, foc2)))));
-	tmp = (BasePoint) { x, y };
+	tmp = BasePoint{ (real) x, (real) y };
 	ut_to = BP90CW(NormVec(BPAdd(NormVec(BPSub(tmp, foc1)),
 	                             NormVec(BPSub(tmp, foc2)))));
 	SSAppendArc(cur, rx, ry, ang, ut_fm, ut_to, sweep, false);
@@ -1393,7 +1399,7 @@ static SplineSet *SVGParsePath(xmlChar *path) {
 	    }
 	    sp = SplinePointCreate(x,y);
 	    current = sp->me;
-	    cur = chunkalloc(sizeof(SplineSet));
+	    cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
 	    if ( head==NULL )
 		head = cur;
 	    else
@@ -1422,7 +1428,7 @@ static SplineSet *SVGParsePath(xmlChar *path) {
 	} else {
 	    if ( cur==NULL ) {
 		sp = SplinePointCreate(current.x,current.y);
-		cur = chunkalloc(sizeof(SplineSet));
+		cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
 		if ( head==NULL )
 		    head = cur;
 		else
@@ -1643,7 +1649,7 @@ return( NULL );
     if ( 2*rx>width ) rx = width/2;
     if ( 2*ry>height ) ry = height/2;
 
-    cur = chunkalloc(sizeof(SplineSet));
+    cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
     if ( rx==0 ) {
 	cur->first = SplinePointCreate(x,y+height);
 	cur->last = SplinePointCreate(x+width,y+height);
@@ -1737,7 +1743,7 @@ static SplineSet *SVGParseLine(xmlNodePtr line) {
     sp1 = SplinePointCreate(x,y);
     sp2 = SplinePointCreate(x2,y2);
     SplineMake(sp1,sp2,false);
-    cur = chunkalloc(sizeof(SplineSet));
+    cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
     cur->first = sp1;
     cur->last = sp2;
 return( cur );
@@ -1794,7 +1800,7 @@ return( NULL );
     /* offset from on-curve point to control points                 */
     double drx = rx * magic;
     double dry = ry * magic;
-    cur = chunkalloc(sizeof(SplineSet));
+    cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
     cur->first = SplinePointCreate(cx-rx,cy);
     cur->first->nextcp.x = cx-rx; cur->first->nextcp.y = cy+dry;
     cur->first->prevcp.x = cx-rx; cur->first->prevcp.y = cy-dry;
@@ -1832,7 +1838,7 @@ return( NULL );
     y = strtod(end,&end);
     while ( isspace(*end)) ++end;
 
-    cur = chunkalloc(sizeof(SplineSet));
+    cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
     cur->first = cur->last = SplinePointCreate(x,y);
     while ( *end ) {
 	x = strtod(end,&end);
@@ -2030,7 +2036,7 @@ static void xmlParseColorSource(xmlNodePtr top,char *name,DBounds *bbox,
 	LogError(_("Could not find Color Source with id %s."), name );
     else if ( (islinear = (xmlStrcmp(colour_source->name,(xmlChar *) "linearGradient")==0)) ||
 	    xmlStrcmp(colour_source->name,(xmlChar *) "radialGradient")==0 ) {
-	struct gradient *grad = chunkalloc(sizeof(struct gradient));
+	struct gradient *grad = (struct gradient *) chunkalloc(sizeof(struct gradient));
 	int bbox_units;
 	*_grad = grad;
 
@@ -2132,14 +2138,14 @@ static void xmlParseColorSource(xmlNodePtr top,char *name,DBounds *bbox,
 	    /* I'm not sure how to use the style stop-color, but I'm guessing */
 	    /*  this might be it */
 	    grad->stop_cnt = 1;
-	    grad->grad_stops = calloc(1,sizeof(struct grad_stops));
+	    grad->grad_stops = (struct grad_stops *) calloc(1,sizeof(struct grad_stops));
 	    grad->grad_stops[scnt].offset = 1;
 	    grad->grad_stops[scnt].col = st->stopColor;
 	    grad->grad_stops[scnt].opacity = st->stopOpacity;
 	    ++scnt;
 	} else {
 	    grad->stop_cnt = scnt;
-	    grad->grad_stops = calloc(scnt,sizeof(struct grad_stops));
+	    grad->grad_stops = (struct grad_stops *) calloc(scnt,sizeof(struct grad_stops));
 	    scnt = 0;
 	    for ( kid = colour_source->children; kid!=NULL; kid=kid->next ) if ( xmlStrcmp(kid->name,(xmlChar *) "stop")==0 ) {
 		grad->grad_stops[scnt].col = st->stopColor;
@@ -2235,7 +2241,7 @@ static void xmlApplyColourSources(xmlNodePtr top,Entity *head,
 
 static int xmlParseColor(xmlChar *name,uint32_t *color, char **url,struct svg_state *st) {
     int doit, i;
-    static struct { char *name; uint32_t col; } stdcols[] = {
+    static struct { const char *name; uint32_t col; } stdcols[] = {
 	{ "red", 0xff0000 },
 	{ "green", 0x008000 },
 	{ "blue", 0x0000ff },
@@ -2458,7 +2464,7 @@ return( NULL );		/* I can only handle data URIs */
 return( NULL );
     base = img->list_len==0 ? img->u.image : img->u.images[0];
 
-    ent = chunkalloc(sizeof(Entity));
+    ent = (Entity *) chunkalloc(sizeof(Entity));
     ent->type = et_image;
     ent->u.image.image = img;
     ent->u.image.transform[1] = ent->u.image.transform[2] = 0;
@@ -2471,7 +2477,7 @@ return( ent );
 }
 
 static Entity *EntityCreate(SplinePointList *head,struct svg_state *state) {
-    Entity *ent = calloc(1,sizeof(Entity));
+    Entity *ent = (Entity *) calloc(1,sizeof(Entity));
     ent->type = et_splines;
     ent->u.splines.splines = head;
     ent->u.splines.cap = state->lc;
@@ -2810,15 +2816,18 @@ void SCDimensionFromSVG(xmlNodePtr svg, SplineChar *sc, bool vert) {
     return;
 }
 
-void SCDimensionFromSVGFile(const char *path, SplineChar *sc, bool vert) {
-    xmlDocPtr doc;
-    xmlNodePtr svg = NULL;
-    doc = xmlParseFile(path);
-    if (doc != NULL)
-	svg = xmlDocGetRootElement(doc);
-    if (svg != NULL)
-	SCDimensionFromSVG(svg, sc, vert);
-    return;
+static int readFromStream(void* context, char* buffer, int len) {
+    auto& in = *static_cast<std::istream*>(context);
+    const auto count = in.rdbuf()->sgetn(buffer, len);
+
+    if (count == 0 && in.bad()) return -1;  // I/O error
+
+    return static_cast<int>(count);  // 0 means EOF
+}
+
+static xmlDocPtr xmlDocFromStream(std::istream& svg) {
+    return xmlReadIO(readFromStream, nullptr, &svg, nullptr, nullptr,
+                     XML_PARSE_NONET);
 }
 
 static Entity *SVGParseSVG(xmlNodePtr svg,int em_size,int ascent,bool scale,SplineChar *sc,bool vert) {
@@ -3049,7 +3058,7 @@ static void SVGLigatureFixupCheck(SplineChar *sc,xmlNodePtr glyph) {
 	    /* Probably a variant glyph marked with a variation selector */
 	    /* ... not a true ligature at all */
 	    /* http://babelstone.blogspot.com/2007/06/secret-life-of-variation-selectors.html */
-	    struct altuni *altuni = chunkalloc(sizeof(struct altuni));
+	    struct altuni *altuni = (struct altuni *) chunkalloc(sizeof(struct altuni));
 	    altuni->unienc = u[0];
 	    altuni->vs = u[1];
 	    altuni->fid = 0;
@@ -3058,7 +3067,7 @@ static void SVGLigatureFixupCheck(SplineChar *sc,xmlNodePtr glyph) {
 	} else if ( u[1]!='\0' ) {
 	    /* Normal ligature */
 	    for ( len=0; u[len]!=0; ++len );
-	    chars = malloc(len*sizeof(SplineChar *));
+	    chars = (SplineChar **) malloc(len*sizeof(SplineChar *));
 	    for ( len=len2=0; u[len]!=0; ++len ) {
 		chars[len] = SFGetChar(sc->parent,u[len],NULL);
 		if ( chars[len]==NULL )
@@ -3069,7 +3078,7 @@ static void SVGLigatureFixupCheck(SplineChar *sc,xmlNodePtr glyph) {
 		}
 	    }
 	    if ( any==NULL ) any=sc;
-	    comp = pt = malloc(len2+1);
+	    comp = pt = (char *) malloc(len2+1);
 	    *pt = '\0';
 	    for ( len=0; u[len]!=0; ++len ) {
 		if ( chars[len]!=NULL )
@@ -3131,7 +3140,7 @@ static char *SVGGetNames(SplineFont *sf,xmlChar *g,xmlChar *utf8,SplineChar **sc
 	    }
 	}
     }
-    names = pt = malloc(len+(g!=NULL?strlen((char *)g):0)+1);
+    names = pt = (char *) malloc(len+(g!=NULL?strlen((char *)g):0)+1);
     if ( utf8!=NULL ) {
 	for ( i=0; u[i]!=0; ++i ) {
 	    temp = SFGetChar(sf,u[i],NULL);
@@ -3228,7 +3237,7 @@ return;
 	    if ( end2!=NULL ) *end2 = '\0';
 	    sc2 = SFGetChar(sf,-1,pt2);
 	    if ( sc2!=NULL ) {
-		KernPair *kp = chunkalloc(sizeof(KernPair));
+		KernPair *kp = (KernPair *) chunkalloc(sizeof(KernPair));
 		kp->sc = sc2;
 		kp->off = off;
 		if ( isv ) {
@@ -3455,13 +3464,13 @@ return( NULL );
 
     /* Give ourselves an xuid, just in case they want to convert to PostScript*/
     if ( xuid!=NULL ) {
-	sf->xuid = malloc(strlen(xuid)+20);
+	sf->xuid = (char *) malloc(strlen(xuid)+20);
 	sprintf(sf->xuid,"[%s %d]", xuid, (ff_random_int()&0xffffff));
     }
 
     ff_progress_change_total(cnt);
     sf->glyphcnt = sf->glyphmax = cnt;
-    sf->glyphs = malloc(cnt*sizeof(SplineChar *));
+    sf->glyphs = (SplineChar **) malloc(cnt*sizeof(SplineChar *));
 
     cnt = 0;
     for ( kids = font->children; kids!=NULL; kids=kids->next ) {
@@ -3494,11 +3503,11 @@ return( NULL );
 	}
     }
 
-    map = chunkalloc(sizeof(EncMap));
+    map = (EncMap *) chunkalloc(sizeof(EncMap));
     map->enccount = map->encmax = map->backmax = sf->glyphcnt;
     map->enc = FindOrMakeEncoding("Original");
-    map->map = malloc(sf->glyphcnt*sizeof(int));
-    map->backmap = malloc(sf->glyphcnt*sizeof(int));
+    map->map = (int *) malloc(sf->glyphcnt*sizeof(int));
+    map->backmap = (int *) malloc(sf->glyphcnt*sizeof(int));
     for ( i=0; i<sf->glyphcnt; ++i )
 	map->map[i] = map->backmap[i] = i;
     sf->map = map;
@@ -3731,7 +3740,7 @@ return( NULL );
     }
 
     for ( cnt=0; fonts[cnt]!=NULL; ++cnt);
-    ret = malloc((cnt+1)*sizeof(char *));
+    ret = (char **) malloc((cnt+1)*sizeof(char *));
     for ( cnt=0; fonts[cnt]!=NULL; ++cnt) {
 	name = xmlGetProp(fonts[cnt],(xmlChar *) "id");
 	if ( name==NULL ) {
@@ -3749,36 +3758,17 @@ return( NULL );
 return( ret );
 }
 
-Entity *EntityInterpretSVG(char *filename, char *memory, int memlen,
+Entity *EntityInterpretSVG(xmlNodePtr svg_root,
                            int em_size, int ascent, bool scale) {
-    xmlDocPtr doc;
-    xmlNodePtr top;
     char oldloc[25];
     Entity *ret;
     int order2;
 
-    if ( filename!=NULL )
-	doc = xmlParseFile(filename);
-    else
-	doc = xmlParseMemory(memory,memlen);
-    if ( doc==NULL ) {
-	/* Can I get an error message from libxml???? */
-return( NULL );
-    }
-
-    top = xmlDocGetRootElement(doc);
-    if ( xmlStrcmp(top->name,(xmlChar *) "svg")!=0 ) {
-	LogError( _("%s does not contain an <svg> element at the top"), filename);
-	xmlFreeDoc(doc);
-return( NULL );
-    }
-
     strncpy( oldloc,setlocale(LC_NUMERIC,NULL),24 );
     oldloc[24]=0;
     setlocale(LC_NUMERIC,"C");
-    ret = SVGParseSVG(top,em_size,ascent,scale,NULL,false);
+    ret = SVGParseSVG(svg_root,em_size,ascent,scale,NULL,false);
     setlocale(LC_NUMERIC,oldloc);
-    xmlFreeDoc(doc);
 
     if ( loaded_fonts_same_as_new )
 	order2 = new_fonts_are_order2;
@@ -3790,13 +3780,88 @@ return( NULL );
 return( ret );
 }
 
-SplineSet *SplinePointListInterpretSVG(char *filename,char *memory, int memlen,int em_size,int ascent,int is_stroked, ImportParams *ip) {
+SplineSet *SplinePointListInterpretSVG(xmlNodePtr svg_root,int em_size,int ascent,int is_stroked, ImportParams *ip) {
     bigreal tmpjl = ip->default_joinlimit;
     if ( tmpjl==JLIMIT_INHERITED )
 	ip->default_joinlimit = 4.0; // SVG default
-    Entity *ret = EntityInterpretSVG(filename, memory, memlen, em_size, ascent,
-                                     ip->scale);
+    Entity *ret = EntityInterpretSVG(svg_root, em_size, ascent, ip->scale);
     SplineSet *r = SplinesFromEntities(ret, ip, is_stroked);
     ip->default_joinlimit = tmpjl;
     return r;
+}
+
+static std::unique_ptr<std::istream> make_stream(const char* path, char* memory,
+                                                 int memlen, void* p_stream) {
+    if (p_stream != NULL)
+        return std::move(
+            *static_cast<std::unique_ptr<std::istream>*>(p_stream));
+    else if (memory != NULL)
+        return std::make_unique<std::istringstream>(
+            std::string(memory, memlen));
+    else if (path != NULL)
+        return std::make_unique<std::ifstream>(path);
+    return nullptr;
+}
+
+void SCImportSVG(SplineChar* sc, int layer, const char* path, char* memory,
+                 int memlen, void* p_stream, bool doclear, ImportParams* ip) {
+    SplinePointList *spl, *espl, **head;
+
+    std::unique_ptr<std::istream> svg =
+        make_stream(path, memory, memlen, p_stream);
+    xmlNodePtr svg_root = NULL;
+    xmlDocPtr doc = xmlDocFromStream(*svg);
+    if (doc != NULL) svg_root = xmlDocGetRootElement(doc);
+    if (svg_root == NULL || xmlStrcmp(svg_root->name, (xmlChar*)"svg") != 0) {
+        if (path != NULL)
+            LogError(_("%s does not contain an <svg> element at the top"),
+                     path);
+        else
+            LogError(
+                _("The buffer does not contain an <svg> element at the top"));
+        xmlFreeDoc(doc);
+        return;
+    }
+
+    if (ip->dimensions) SCDimensionFromSVG(svg_root, sc, false);
+    if (sc->parent->multilayer && layer > ly_back) {
+        SCAppendEntityLayers(
+            sc,
+            EntityInterpretSVG(svg_root,
+                               sc->parent->ascent + sc->parent->descent,
+                               sc->parent->ascent, ip->scale),
+            ip);
+    } else {
+        spl = SplinePointListInterpretSVG(
+            svg_root, sc->parent->ascent + sc->parent->descent,
+            sc->parent->ascent, sc->parent->strokedfont, ip);
+        for (espl = spl; espl != NULL && espl->first->next == NULL;
+             espl = espl->next);
+        if (espl != NULL)
+            if (espl->first->next->order2 != sc->layers[layer].order2)
+                spl = SplineSetsConvertOrder(spl, sc->layers[layer].order2);
+        if (spl == NULL) {
+            ff_post_error(_("Too Complex or Bad"),
+                          _("I'm sorry this file is too complex for me to "
+                            "understand (or is erroneous)"));
+            xmlFreeDoc(doc);
+
+            return;
+        }
+        for (espl = spl; espl->next != NULL; espl = espl->next);
+        if (layer == ly_grid)
+            head = &sc->parent->grid.splines;
+        else {
+            SCPreserveLayer(sc, layer, false);
+            head = &sc->layers[layer].splines;
+        }
+        if (doclear) {
+            SplinePointListsFree(*head);
+            *head = NULL;
+        }
+        espl->next = *head;
+        *head = spl;
+    }
+    SCCharChangedUpdate(sc, layer);
+    xmlFreeDoc(doc);
 }

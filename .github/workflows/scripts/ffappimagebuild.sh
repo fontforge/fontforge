@@ -40,19 +40,17 @@ if [ ! -f linuxdeploy-plugin-gtk.sh ]; then
     chmod +x linuxdeploy-plugin-gtk.sh
 fi
 
-if [ ! -f appstream-util.AppImage ]; then
-    curl -Lo appstream-util.AppImage "https://github.com/fontforge/debugfonts/releases/download/r1/appstream-util-ef4c8e9-x86_64.AppImage"
-    chmod +x appstream-util.AppImage
-fi
-
-./appstream-util.AppImage validate-strict $APPDIR/usr/share/metainfo/org.fontforge.FontForge.appdata.xml
+sudo apt-get install appstream
+appstreamcli validate --pedantic  $APPDIR/usr/share/metainfo/org.fontforge.FontForge.appdata.xml
 
 export DEPLOY_GTK_VERSION=3
 
 # linuxdeploy automatically detectes and uses custom AppRun
 install -m 755 $SCRIPT_BASE/../../../Packaging/AppDir/AppRun $APPDIR/AppRun
 
-./linuxdeploy.AppImage --appdir $APPDIR --plugin gtk --output appimage -i ../desktop/tango/scalable/org.fontforge.FontForge.svg -d ../desktop/org.fontforge.FontForge.desktop
+# appimagetool requires a PNG icon in the AppDir root.
+install -m 644 ../desktop/tango/256x256/org.fontforge.FontForge.png "$APPDIR/org.fontforge.FontForge.png"
+./linuxdeploy.AppImage --appdir $APPDIR --plugin gtk --output appimage -d ../desktop/org.fontforge.FontForge.desktop
 
 # List remaining external dependencies for debug purposes
 ./linuxdeploy.AppImage --appimage-extract
