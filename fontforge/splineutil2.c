@@ -753,38 +753,14 @@ static FitPoint *SplinesFigureFPsBetween(SplinePoint *from, SplinePoint *to,
 return( fp );
 }
 
-/* Recategorize a point by geometry after Simplify changed its splines. A */
-/*  point that was HV (oldpt) stays HV as long as its control points are */
-/*  still horizontal/vertical; other points are never promoted to HV. */
-static void SplinePointReCategorize(SplinePoint *sp,int oldpt) {
-    int flags = pconvert_flag_all|pconvert_flag_by_geom;
-
-    sp->pointtype = oldpt;
-    if ( oldpt==pt_hvcurve )
-	flags |= pconvert_flag_hvcurve;
-    _SplinePointCategorize(sp,flags);
-}
-
-static void SPLReCategorizePoints(SplinePointList *spl) {
-    Spline *spline, *first, *last=NULL;
-
-    for ( ; spl!=NULL; spl = spl->next ) {
-	first = NULL;
-	for ( spline = spl->first->next; spline!=NULL && spline!=first; spline=spline->to->next ) {
-	    SplinePointReCategorize(spline->from,spline->from->pointtype);
-	    last = spline;
-	    if ( first==NULL ) first = spline;
-	}
-	if ( spline==NULL && last!=NULL )
-	    SplinePointReCategorize(last->to,last->to->pointtype);
-    }
-}
+/* Simplify recategorizes the points it touched by geometry, giving each */
+/*  one its best type: HV included, even for a former plain curve point. */
+#define SIMPLIFY_PCONVERT_FLAGS (pconvert_flag_all|pconvert_flag_by_geom|pconvert_flag_hvcurve)
 
 void SplinesRemoveBetween(SplineChar *sc, SplinePoint *from, SplinePoint *to,int type) {
     int tot;
     FitPoint *fp;
     SplinePoint *np, oldfrom;
-    int oldfpt = from->pointtype, oldtpt = to->pointtype;
     Spline *sp;
     int order2 = from->next->order2;
 
@@ -809,8 +785,8 @@ void SplinesRemoveBetween(SplineChar *sc, SplinePoint *from, SplinePoint *to,int
     
     free(fp);
 
-    SplinePointReCategorize(from,oldfpt);
-    SplinePointReCategorize(to,oldtpt);
+    _SplinePointCategorize(from,SIMPLIFY_PCONVERT_FLAGS);
+    _SplinePointCategorize(to,SIMPLIFY_PCONVERT_FLAGS);
 }
 
 static void RemoveZeroLengthSplines(SplineSet *spl, int onlyselected, bigreal bound) {
@@ -1348,8 +1324,8 @@ return( false );
 	    SplinePointMDFree(sc,sp);
 	}
 	if ( !SplineIsLinearMake(from->next) ) {
-	    SplinePointReCategorize(from,from->pointtype);
-	    SplinePointReCategorize(to,to->pointtype);
+	    _SplinePointCategorize(from,SIMPLIFY_PCONVERT_FLAGS);
+	    _SplinePointCategorize(to,SIMPLIFY_PCONVERT_FLAGS);
 	}
     } else {
 	SplineFree(from->next);
@@ -2128,7 +2104,7 @@ SplineSet *SplineCharSimplify(SplineChar *sc,SplineSet *head,
 	}
     }
     SplineSetsRemoveAnnoyingExtrema(head,.3);
-    SPLReCategorizePoints(head);
+    _SPLCategorizePoints(head,SIMPLIFY_PCONVERT_FLAGS);
     /* printf( "nocnt=%d totcnt=%d curdif=%d incr=%d\n", nocnt_cnt, totcnt_cnt, curdiff_cnt, incr_cnt ); */ /* Debug!!! */
 return( head );
 }

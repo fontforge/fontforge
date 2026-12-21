@@ -1,4 +1,5 @@
 # Simplify must not demote HV curve points to plain curve points (#5266)
+# and recategorizes the points it touched by geometry, HV included
 
 import math
 import fontforge
@@ -53,9 +54,10 @@ font.simplify()
 after = on_curve_types(g)
 assert len(after) == 4 and all(t == HV for _, _, t in after), after
 
-# Plain curve points with H/V handles are not promoted to HV
+# Simplify gives each point its best type: plain curve points whose
+# handles are horizontal/vertical are promoted to HV
 g = font.createChar(ord("c"))
 g.setLayer(circle(CURVE), 1, ("select_none",))
 g.simplify()
 after = on_curve_types(g)
-assert len(after) == 4 and all(t == CURVE for _, _, t in after), after
+assert len(after) == 4 and all(t == HV for _, _, t in after), after
