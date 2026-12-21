@@ -163,7 +163,8 @@ class FullDisplayPrinter : public ff::layout::IPrinter {
 
 class MultiSizePrinter : public ff::layout::IPrinter {
  public:
-    MultiSizePrinter(const Cairo::Rectangle& printable_area,
+    MultiSizePrinter(const Cairo::RefPtr<Cairo::Context>& cr,
+                     const Cairo::Rectangle& printable_area,
                      const PrintGlyphVec& print_map,
                      const CairoFontRec& font_rec,
                      const std::vector<double>& pointsizes);
@@ -178,11 +179,11 @@ class MultiSizePrinter : public ff::layout::IPrinter {
     std::vector<double> pointsizes_;
 
     double maximum_size_ = 1.0;
-    double extravspace_ = 1.0 / 6;
+    double line_height_ = 1.3;
     int lines_per_page_ = 0;
 
-    double draw_line_multisize(const Cairo::RefPtr<Cairo::Context>& cr,
-                               int glyph_index, double y_start) const;
+    void draw_line_multisize(const Cairo::RefPtr<Cairo::Context>& cr,
+                             int glyph_index, double y_start) const;
 };
 
 class SampleTextPrinter : public ff::layout::IPrinter {
@@ -274,7 +275,8 @@ class CairoPainter {
     void activate_full_glyph_printer(const std::string& scaling_option);
 
     // Draw each glyph in multiple sizes.
-    void activate_multisize_printer(const Cairo::Rectangle& printable_area,
+    void activate_multisize_printer(const Cairo::RefPtr<Cairo::Context>& cr,
+                                    const Cairo::Rectangle& printable_area,
                                     const std::vector<double>& pointsizes);
 
     // Draw formatted sample text.

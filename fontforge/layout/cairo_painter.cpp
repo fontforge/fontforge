@@ -228,7 +228,8 @@ FullGlyphPrinter::calculate_full_glyph_location(
 //                             MultiSizePrinter                             //
 //////////////////////////////////////////////////////////////////////////////
 
-MultiSizePrinter::MultiSizePrinter(const Cairo::Rectangle& printable_area,
+MultiSizePrinter::MultiSizePrinter(const Cairo::RefPtr<Cairo::Context>& cr,
+                                   const Cairo::Rectangle& printable_area,
                                    const PrintGlyphVec& print_map,
                                    const CairoFontRec& font_rec,
                                    const std::vector<double>& pointsizes)
@@ -238,11 +239,15 @@ MultiSizePrinter::MultiSizePrinter(const Cairo::Rectangle& printable_area,
     }
 
     maximum_size_ = *std::max_element(pointsizes_.begin(), pointsizes_.end());
-    extravspace_ = maximum_size_ / 6;
+    // Compute line height by maximum glyph size
+    Cairo::FontExtents font_extents;
+    cr->set_font_size(maximum_size_);
+    cr->get_font_extents(font_extents);
+    line_height_ = font_extents.height;
 
     double char_area_height = printable_area.height - margin_ - top_margin_;
-    lines_per_page_ = static_cast<int>(std::floor(
-        (char_area_height + extravspace_) / (maximum_size_ + extravspace_)));
+    lines_per_page_ =
+        static_cast<int>(std::floor(char_area_height / line_height_));
     lines_per_page_ = std::max(lines_per_page_, 1);
 }
 
@@ -268,21 +273,16 @@ void MultiSizePrinter::draw_page(size_t page_nr, const PageContext* context) {
     for (size_t i = page_nr * lines_per_page_;
          i <
          std::min((page_nr + 1) * lines_per_page_, (size_t)print_map_.size());
-         ++i)
-        y_start += draw_line_multisize(cr, print_map_[i].first, y_start) +
-                   extravspace_;
+         ++i) {
+        draw_line_multisize(cr, print_map_[i].first, y_start);
+        y_start += line_height_;
+    }
 }
 
-double MultiSizePrinter::draw_line_multisize(
+void MultiSizePrinter::draw_line_multisize(
     const Cairo::RefPtr<Cairo::Context>& cr, int glyph_index,
     double y_start) const {
-    // Compute line height by maximum glyph size
-    Cairo::FontExtents font_extents;
-    cr->set_font_size(maximum_size_);
-    cr->get_font_extents(font_extents);
-    double height = font_extents.height;
-
-    Cairo::Glyph glyph{(unsigned long)glyph_index, 0, y_start + height};
+    Cairo::Glyph glyph{(unsigned long)glyph_index, 0, y_start + line_height_};
 
     for (double size : pointsizes_) {
         Cairo::TextExtents text_extents;
@@ -292,8 +292,6 @@ double MultiSizePrinter::draw_line_multisize(
 
         glyph.x += text_extents.x_advance;
     }
-
-    return height;
 }
 
 size_t MultiSizePrinter::page_count() const {
@@ -968,10 +966,11 @@ void CairoPainter::activate_full_display_printer(
 }
 
 void CairoPainter::activate_multisize_printer(
+    const Cairo::RefPtr<Cairo::Context>& cr,
     const Cairo::Rectangle& printable_area,
     const std::vector<double>& pointsizes) {
     active_printer_ = std::make_unique<MultiSizePrinter>(
-        printable_area, print_map_, cairo_list_[0], pointsizes);
+        cr, printable_area, print_map_, cairo_list_[0], pointsizes);
 }
 
 void CairoPainter::activate_sample_text_printer(

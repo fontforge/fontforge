@@ -751,7 +751,7 @@ void PrintPreviewWidget::activate_cairo_printer(
         cairo_painter_.activate_sample_text_printer(
             cr, printable_area, persistent.sample_text, script, lang, features);
     } else {
-        cairo_painter_.activate_multisize_printer(printable_area,
+        cairo_painter_.activate_multisize_printer(cr, printable_area,
                                                   kMultiPointsizes);
     }
 }
