@@ -679,7 +679,7 @@ char *u2utf8_copyn(const unichar_t *ubuf,int len) {
     if ( ubuf==NULL || len<=0 || (utf8buf=(char *)malloc(len*6+1))==NULL )
 	return( NULL );
 
-    return u2utf8_strncpy(utf8buf, ubuf, len, 0);
+    return u2utf8_strncpy(utf8buf, ubuf, len*6+1, 0);
 }
 
 int32_t utf8_ildb(const char **_text) {

@@ -429,7 +429,7 @@ char* WordlistEscapedInputStringToUTF8(SplineFont* sf, const char* input) {
        range. u2utf8_strncpy() should not comlian about them. */
     int u_len = u_strlen(u_ret);
     char* ret = (char *)malloc(u_len*6+1);
-    u2utf8_strncpy(ret, u_ret, u_len, UTF8IDPB_NOLIMIT);
+    u2utf8_strncpy(ret, u_ret, u_len*6+1, UTF8IDPB_NOLIMIT);
 
     free(uinput);
     free(wll);
