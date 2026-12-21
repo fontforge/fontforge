@@ -100,6 +100,11 @@ View
    Specifies the main font family used throughout the program, which is usually
    sans-serif, along with a reference size (12 points by default).
 
+.. object:: fontforge.View.LabelFont
+
+   Specifies the font used for displaying Unicode characters, normally for glyph
+   labels in the Font View (copied from View.DefaultFont by default).
+
 .. object:: fontforge.View.MonoFont
 
    Specifies the monospace font family used in various fields and tables along
@@ -181,6 +186,11 @@ Font View
 .. object:: fontforge.FontView.MetricsOriginColor
 
    The respective colors of these metrics when they are set as visible in the View menu
+
+.. object:: fontforge.FontView.MetricsGlyphContourColor
+
+   Specifies the color used to draw the glyph contour when the corresponding
+   metric is selected in the View menu.
 
 .. object:: fontforge.FontView.Font
 
@@ -338,7 +348,7 @@ Outline Lines/Fills
    Sets the color used to draw a vertical and a horizontal tick
    corresponding to the mouse position.
 
-.. object:: fontforge.CharView.RulerFont
+.. object:: fontforge.CharView.Ruler Font
 
    Font uesd for ruler numbers and other ruler notations.
 
@@ -371,7 +381,7 @@ Outline Tools
    The color used to draw the outline of the old spline when you
    are interactively modifying a glyph
 
-.. object:: fontforge.CharView.DraggingComparisonAlphaChannelColor
+.. object:: fontforge.CharView.DraggingComparisonAlphaChannelOverride
 
    Only the alpha value of this parameter is used. If non zero it will
    set the alpha channel for the control points, bezier information
@@ -414,7 +424,7 @@ Outline Tools
 Outline Hints
 ~~~~~~~~~~~~~
 
-.. object:: fontforge.CharView.BlueValuesStippledCol
+.. object:: fontforge.CharView.BlueValuesStippledColor
 
    Sets the color used to draw the BlueValues and OtherBlues zones.
 
@@ -532,15 +542,15 @@ Palettes
 
    The color of the dark edge of palette buttons when Button3d is True.
 
-.. object:: fontforge.CharView.Button3D
+.. object:: fontforge.CharView.Button3d
 
    When True palette buttons are displayed with a 3D effect.
 
-.. object:: fontforge.LayersPalette.Font
+.. object:: fontforge.CharView.LayersPalette.Font
 
    The font used in the layers palettes dialog.
 
-.. object:: fontforge.ToolsPalette.Font
+.. object:: fontforge.CharView.ToolsPalette.Font
 
    The font used in the Tools Palette dialog for labelling tool options.
 
@@ -610,7 +620,7 @@ Metrics View
 
    The color for the currently selected glyph.
 
-.. object:: fontforge.MetricsView.AdvanceWidthColor
+.. object:: fontforge.MetricsView.DividerColor
 
    The color of field divider lines.
 
@@ -629,7 +639,7 @@ Metrics View
    Sets the color for the grid line in the metrics view which currently may be
    moved to change a glyph's kerning.
 
-.. object:: fontforge.MetricsView.SideBearingLneColor
+.. object:: fontforge.MetricsView.SideBearingLineColor
 
    Sets the color for the grid line in the metrics view which currently may be
    moved to change a glyph's right side bearing (or bottom side bearing).
@@ -650,13 +660,17 @@ Misc Windows
 
    Sets the font used in the 'cvt ' table dialog
 
-.. object:: fontforge.DebugView.Background
+.. object:: fontforge.Background
 
    The background of the TTF debugging window.
 
 .. object:: fontforge.DebugView.Font
 
    The font used to display the truetype instructions being debugged.
+
+.. object:: fontforge.Histogram.GraphColor
+
+   Color used for the hint histogram graphs
 
 .. object:: fontforge.FontInfo.OriginLineColor
 
@@ -713,11 +727,11 @@ Misc Windows 2
 
    Sets the bold font used in the find and replace dialog
 
-.. object:: fontforge.ShowATT.SelectColor
+.. object:: fontforge.ShowAtt.SelectColor
 
    Color used for currently selected entry in the Show ATT dialog.
 
-.. object:: fontforge.ShowATT.GlyphNameColor
+.. object:: fontforge.ShowAtt.GlyphNameColor
 
    Color used for (some) glyph names in the Show ATT dialog.
 
@@ -897,25 +911,25 @@ Popup
 Progress
 ~~~~~~~~
 
-.. object:: Gdraw.GGadget.Progress.Font
+.. object:: Gdraw.GProgress.Font
 
    A :ref:`font <xres.font>`
 
    Specifies the font to use in a progress window.
 
-.. object:: Gdraw.GGadget.Progress.Background
+.. object:: Gdraw.GProgress.Background
 
    A :ref:`color <xres.color>`
 
    Specifies the background color of progress window.
 
-.. object:: Gdraw.GGadget.Progress.Foreground
+.. object:: Gdraw.GProgress.Foreground
 
    A :ref:`color <xres.color>`
 
    Specifies the foreground color of progress window.
 
-.. object:: Gdraw.GGadget.Progress.FillCol
+.. object:: Gdraw.GProgress.FillColor
 
    A :ref:`color <xres.color>`
 
@@ -995,11 +1009,25 @@ GGadget
       Specifies whether a yellow line should be drawn inside the border when the
       gadget is active (not all gadgets support this).
 
+   .. object:: ...Box.ShadowOuter
+
+      A boolean (true, on or 1, false, off or 0)
+
+      Specifies whether a shadow should be drawn along the bottom and right edges
+      of the box.
+
    .. object:: ...Box.DoDepressedBackground
 
       A boolean (true, on or 1, false, off or 0)
 
       Changes the color of the background while a button is depressed.
+
+   .. object:: ...Box.DrawDefault
+
+      A boolean (true, on or 1, false, off or 0)
+
+      Specifies whether an additional outer border should be drawn around the box
+      when its gadget is the default action.
 
    .. object:: ...Box.GradientBG
 
@@ -1242,12 +1270,24 @@ The Gadgets
    if present. This is either a fully qualified pathname, or the filename of an
    image in the pixmap directory.
 
+.. object:: Gdraw.GButton.ShiftOnPress
+
+   A boolean
+
+   Specifies whether the button should move slightly when pressed.
+
 .. object:: Gdraw.GMenu.Grab
 
    A boolean
 
    Controls whether menus do pointer grabs. Debugging is easier if they don't.
    Default is for them to do grabs.
+
+.. object:: Gdraw.GMenu.3DLook
+
+   A boolean
+
+   Specifies whether menus should have a three-dimensional appearance.
 
 .. object:: Gdraw.GMenu.MacIcons
 
@@ -1266,6 +1306,12 @@ The Gadgets
         - .. figure:: /images/MenuWithoutMacIcons.png
 
              False
+
+.. object:: Gdraw.GTabSet.CloseColor
+
+   A :ref:`color <xres.color>`
+
+   Specifies the color of the close icon on a tab.
 
 .. object:: Gdraw.GRadioOn.Image
 
@@ -1432,11 +1478,6 @@ The Gadgets
    The background color of a cell that is active (and used for the "<New>"
    entry).
 
-.. object:: Gdraw.GMatrixEdit.TitleFont
-
-   A font.
-
-   Used in the title area of a GMatrixEdit.
 
 .. object:: ...
 
