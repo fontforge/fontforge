@@ -88,6 +88,8 @@ class FullGlyphPrinter : public ff::layout::IPrinter {
         "scale_to_max_height";
 
  private:
+    const double normalized_size_ = 1.0;
+
     std::shared_ptr<LayoutContext> context_;
     // TODO(iorsh): Storing reference is dangerous, consider other non-copying
     // storage options.
@@ -175,6 +177,8 @@ class MultiSizePrinter : public ff::layout::IPrinter {
     const CairoFontRec& font_rec_;
     std::vector<double> pointsizes_;
 
+    double maximum_size_ = 1.0;
+    double extravspace_ = 1.0 / 6;
     int lines_per_page_ = 0;
 
     double draw_line_multisize(const Cairo::RefPtr<Cairo::Context>& cr,

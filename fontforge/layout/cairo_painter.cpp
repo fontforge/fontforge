@@ -107,9 +107,8 @@ void FullGlyphPrinter::draw_page(size_t page_number,
     auto [sf_ascent, sf_descent] = get_splinefont_metrics(cr);
 
     // Glyph metrics in normalized size
-    static const double normalized_size = 1.0;
     cr->set_font_face(font_rec_.face);
-    cr->set_font_size(normalized_size);
+    cr->set_font_size(normalized_size_);
 
     Cairo::Glyph glyph{(unsigned long)glyph_it->first, 0.0, 0.0};
     Cairo::TextExtents text_extents;
@@ -149,9 +148,8 @@ std::pair<double, double> FullGlyphPrinter::get_splinefont_metrics(
     cr->save();
 
     // Retrieve the font and glyph metrics in normalized size 1 pt.
-    static const double normalized_size = 1.0;
     cr->set_font_face(font_rec_.face);
-    cr->set_font_size(normalized_size);
+    cr->set_font_size(normalized_size_);
 
     // Retrieve the real ascender and descender in Cairo context units
     const SplineFontProperties& sf_properties = font_rec_.props;
@@ -239,11 +237,12 @@ MultiSizePrinter::MultiSizePrinter(const Cairo::Rectangle& printable_area,
         return;
     }
 
-    double extravspace = pointsizes_[0] / 6;
+    maximum_size_ = *std::max_element(pointsizes_.begin(), pointsizes_.end());
+    extravspace_ = maximum_size_ / 6;
 
     double char_area_height = printable_area.height - margin_ - top_margin_;
     lines_per_page_ = static_cast<int>(std::floor(
-        (char_area_height + extravspace) / (pointsizes_[0] + extravspace)));
+        (char_area_height + extravspace_) / (maximum_size_ + extravspace_)));
     lines_per_page_ = std::max(lines_per_page_, 1);
 }
 
@@ -270,19 +269,16 @@ void MultiSizePrinter::draw_page(size_t page_nr, const PageContext* context) {
          i <
          std::min((page_nr + 1) * lines_per_page_, (size_t)print_map_.size());
          ++i)
-        y_start += draw_line_multisize(cr, print_map_[i].first, y_start);
+        y_start += draw_line_multisize(cr, print_map_[i].first, y_start) +
+                   extravspace_;
 }
 
 double MultiSizePrinter::draw_line_multisize(
     const Cairo::RefPtr<Cairo::Context>& cr, int glyph_index,
     double y_start) const {
     // Compute line height by maximum glyph size
-    double maximum_size =
-        (pointsizes_.empty())
-            ? 1
-            : *std::max_element(pointsizes_.begin(), pointsizes_.end());
     Cairo::FontExtents font_extents;
-    cr->set_font_size(maximum_size);
+    cr->set_font_size(maximum_size_);
     cr->get_font_extents(font_extents);
     double height = font_extents.height;
 
