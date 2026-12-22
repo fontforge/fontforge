@@ -536,17 +536,9 @@ void PrintPreviewWidget::draw_page_cb(
     Cairo::RefPtr<Cairo::Context> cr = context->get_cairo_context();
     Glib::RefPtr<Gtk::PageSetup> setup = context->get_page_setup();
 
-    // We need to align resolution between the physical paper, Cairo context and
-    // our conventions. The physical paper page is normally measured in points
-    // (1/72 in). The Cairo context provided by Gtk::PrintOperation carries its
-    // own resolution, and must be scaled to points. After the scaling all
-    // dimensions should be passed to Cairo::Context in points.
-    Cairo::Rectangle printable_area =
-        calculate_printable_area(setup, Gtk::UNIT_POINTS);
-
     cr->scale(context->get_dpi_x() / 72.0, context->get_dpi_y() / 72.0);
 
-    draw_page(cr, printable_area, page_nr);
+    draw_page(cr, page_nr);
 }
 
 void PrintPreviewWidget::update_page_setup(
@@ -565,6 +557,11 @@ void PrintPreviewWidget::update_page_setup(
 
 size_t PrintPreviewWidget::begin_print(
     const Glib::RefPtr<Gtk::PrintContext>& context) {
+    // We need to align resolution between the physical paper, Cairo context and
+    // our conventions. The physical paper page is normally measured in points
+    // (1/72 in). The Cairo context provided by Gtk::PrintOperation carries its
+    // own resolution, and must be scaled to points. After the scaling all
+    // dimensions should be passed to Cairo::Context in points.
     Cairo::Rectangle printable_area =
         calculate_printable_area(context->get_page_setup(), Gtk::UNIT_POINTS);
     activate_cairo_printer(context->get_cairo_context(), printable_area);
@@ -727,7 +724,7 @@ void PrintPreviewWidget::activate_cairo_printer(
     } else if (radio_glyph_pages_->get_active()) {
         persistent.full_page_scaling = scaling_option_->get_active_id();
         cairo_painter_.activate_full_glyph_printer(
-            persistent.full_page_scaling);
+            printable_area, persistent.full_page_scaling);
     } else if (radio_sample_text_->get_active()) {
         gsize length = 0;
         Glib::RefPtr<Gtk::TextBuffer> buffer = sample_text_->get_buffer();
@@ -757,9 +754,8 @@ void PrintPreviewWidget::activate_cairo_printer(
 }
 
 void PrintPreviewWidget::draw_page(const Cairo::RefPtr<Cairo::Context>& cr,
-                                   const Cairo::Rectangle& printable_area,
                                    int page_nr) {
-    layout::CairoContext context(cr, printable_area);
+    layout::CairoContext context(cr);
     cairo_painter_.draw_page(page_nr, &context);
 
     paginate();
@@ -809,7 +805,7 @@ bool PrintPreviewWidget::draw_preview_area(
     cr->scale(scale, scale);
 
     activate_cairo_printer(cr, printable_area);
-    draw_page(cr, printable_area, page_nr);
+    draw_page(cr, page_nr);
 
     return true;
 }

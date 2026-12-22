@@ -98,8 +98,7 @@ class PrintPreviewWidget : public Gtk::Grid {
     // This function is responsible for updating the Cairo painter with data
     // from UI widgets and drawing the entire printable page. It also triggers
     // the page count calculation and updates the page counter.
-    void draw_page(const Cairo::RefPtr<Cairo::Context>& cr,
-                   const Cairo::Rectangle& printable_area, int page_nr);
+    void draw_page(const Cairo::RefPtr<Cairo::Context>& cr, int page_nr);
 
     void invalidate_active_printer();
 

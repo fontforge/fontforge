@@ -53,10 +53,12 @@ const double full_glyph_top_margin_ = margin_ + page_title_height_;
 //////////////////////////////////////////////////////////////////////////////
 
 FullGlyphPrinter::FullGlyphPrinter(std::shared_ptr<LayoutContext> context,
+                                   const Cairo::Rectangle& printable_area,
                                    const PrintGlyphVec& print_map,
                                    const CairoFontRec& font_rec,
                                    const std::string& scaling_option)
-    : context_(context),
+    : CairoPrinterBase(printable_area),
+      context_(context),
       print_map_(print_map),
       font_rec_(font_rec),
       scaling_option_(scaling_option) {
@@ -87,21 +89,20 @@ void FullGlyphPrinter::draw_page(size_t page_number,
         return;
     }
     auto cr = cairo_ctx->cr_;
-    auto printable_area = cairo_ctx->printable_area_;
     auto glyph_it = print_map_.begin() + page_number;
 
     // Print page title for glyph
     std::string page_title(context_->get_name(glyph_it->second));
     page_title += " from ";
     page_title += font_rec_.props.full_name;
-    init_document(cr, printable_area, page_title, full_glyph_top_margin_);
+    init_document(cr, printable_area_, page_title, full_glyph_top_margin_);
 
     // We are already in point units. Further rescale surface, exclude the top
     // margin and the glyph title
     cr->translate(0, full_glyph_top_margin_);
     Cairo::Rectangle shifted_printable_area{
-        0, 0, printable_area.width,
-        printable_area.height - full_glyph_top_margin_};
+        0, 0, printable_area_.width,
+        printable_area_.height - full_glyph_top_margin_};
 
     // Retrieve the font metrics in normalized size
     auto [sf_ascent, sf_descent] = get_splinefont_metrics(cr);
@@ -233,7 +234,10 @@ MultiSizePrinter::MultiSizePrinter(const Cairo::RefPtr<Cairo::Context>& cr,
                                    const PrintGlyphVec& print_map,
                                    const CairoFontRec& font_rec,
                                    const std::vector<double>& pointsizes)
-    : print_map_(print_map), font_rec_(font_rec), pointsizes_(pointsizes) {
+    : CairoPrinterBase(printable_area),
+      print_map_(print_map),
+      font_rec_(font_rec),
+      pointsizes_(pointsizes) {
     if (pointsizes_.empty()) {
         return;
     }
@@ -260,9 +264,8 @@ void MultiSizePrinter::draw_page(size_t page_nr, const PageContext* context) {
     }
 
     auto cr = cairo_ctx->cr_;
-    auto printable_area = cairo_ctx->printable_area_;
 
-    init_document(cr, printable_area,
+    init_document(cr, printable_area_,
                   std::string("Sample Sizes of ") + font_rec_.props.full_name,
                   top_margin_);
 
@@ -311,7 +314,8 @@ FullDisplayPrinter::FullDisplayPrinter(std::shared_ptr<LayoutContext> context,
                                        const PrintGlyphVec& print_map,
                                        const CairoFontRec& font_rec,
                                        double pointsize)
-    : context_(context),
+    : CairoPrinterBase(printable_area),
+      context_(context),
       print_map_(print_map),
       font_rec_(font_rec),
       pointsize_(pointsize) {
@@ -506,11 +510,10 @@ void FullDisplayPrinter::draw_page(size_t page_number,
     }
 
     auto cr = cairo_ctx->cr_;
-    auto printable_area = cairo_ctx->printable_area_;
 
     std::string title =
         std::string("Font Display for ") + font_rec_.props.full_name;
-    init_document(cr, printable_area, title, top_margin_);
+    init_document(cr, printable_area_, title, top_margin_);
 
     cr->set_source_rgb(0, 0, 0);
 
@@ -588,7 +591,8 @@ SampleTextPrinter::SampleTextPrinter(std::shared_ptr<LayoutContext> context,
                                      const std::string& sample_text, Tag script,
                                      Tag lang,
                                      const std::map<Tag, bool>& features)
-    : context_(context),
+    : CairoPrinterBase(printable_area),
+      context_(context),
       cairo_list_(cairo_list),
       sample_text_(sample_text),
       script_(script),
@@ -614,10 +618,9 @@ void SampleTextPrinter::draw_page(size_t page_number,
     }
 
     auto cr = cairo_ctx->cr_;
-    auto printable_area = cairo_ctx->printable_area_;
 
     std::string font_name = cairo_list_[0].props.full_name;
-    init_document(cr, printable_area, "Sample Text from " + font_name,
+    init_document(cr, printable_area_, "Sample Text from " + font_name,
                   top_margin_);
 
     // Check page number
@@ -637,7 +640,7 @@ void SampleTextPrinter::draw_page(size_t page_number,
     for (auto line_it = start_line_it; line_it != end_line_it; ++line_it) {
         double height = line_it->second;
         y_start += height;
-        draw_line(cr, line_it->first, printable_area.width, y_start, script_,
+        draw_line(cr, line_it->first, printable_area_.width, y_start, script_,
                   lang_, features_);
     }
 }
@@ -954,9 +957,9 @@ CairoPainter::CairoPainter(std::shared_ptr<LayoutContext> context)
 }
 
 void CairoPainter::activate_full_glyph_printer(
-    const std::string& scaling_option) {
+    const Cairo::Rectangle& printable_area, const std::string& scaling_option) {
     active_printer_ = std::make_unique<FullGlyphPrinter>(
-        context_, print_map_, cairo_list_[0], scaling_option);
+        context_, printable_area, print_map_, cairo_list_[0], scaling_option);
 }
 
 void CairoPainter::activate_full_display_printer(
