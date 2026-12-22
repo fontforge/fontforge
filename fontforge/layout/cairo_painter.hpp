@@ -187,7 +187,7 @@ class MultiSizePrinter : public CairoPrinterBase {
 
     double maximum_size_ = 1.0;
     double line_height_ = 1.3;
-    int lines_per_page_ = 0;
+    int lines_per_page_ = 1;
 
     void draw_line_multisize(const Cairo::RefPtr<Cairo::Context>& cr,
                              int glyph_index, double y_start) const;

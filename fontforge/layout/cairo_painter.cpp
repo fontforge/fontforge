@@ -366,7 +366,8 @@ std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
     }
 
     // Group encoded glyphs into lines.
-    std::map<int, std::vector<int>> cp_lines;
+    std::map<int, std::vector<std::pair<int /*index*/, int /*codepoint*/>>>
+        cp_lines;
     PrintGlyphVec::const_iterator map_it = print_map_.begin();
     for (; map_it != print_map_.end(); ++map_it) {
         int codepoint;
@@ -378,11 +379,7 @@ std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
         // round to a multiple of line_length
         int prefix = codepoint / line_length * line_length;
 
-        if (!cp_lines.count(prefix)) {
-            cp_lines[prefix] = {codepoint};
-        } else {
-            cp_lines[prefix].push_back(codepoint);
-        }
+        cp_lines[prefix].push_back({map_it->first, codepoint});
     }
 
     // Convert each line of codepoints into glyph line
@@ -391,10 +388,10 @@ std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
         char hex_label[5] = "\0";
         snprintf(hex_label, 5, "%04X", cp_line.first);
 
-        // Pad vector of codepoints with missing slots
+        // Pad vector of glyph indexes with missing slots
         std::vector<int> slots(line_length, -1);
-        for (int cp : cp_line.second) {
-            slots[cp % line_length] = cp;
+        for (const auto& [index, cp] : cp_line.second) {
+            slots[cp % line_length] = index;
         }
 
         glyph_lines.emplace_back(GlyphLine{hex_label, true, slots});
@@ -487,16 +484,7 @@ void FullDisplayPrinter::draw_glyphs_line(
                                         extrahspace +
                                         j * (extrahspace + pointsize),
                                     y_start, pointsize, pointsize};
-        if (glyph_line.encoded) {
-            unichar_t glyph_unistr[2] = {0, 0};
-            glyph_unistr[0] = (unichar_t)codepoint;
-            char* glyph_utf8 = u2utf8_copy(glyph_unistr);
-
-            draw_centered_text(cr, glyph_slot, glyph_utf8);
-            free(glyph_utf8);
-        } else {
-            draw_centered_glyph(cr, glyph_slot, codepoint);
-        }
+        draw_centered_glyph(cr, glyph_slot, codepoint);
     }
 }
 
