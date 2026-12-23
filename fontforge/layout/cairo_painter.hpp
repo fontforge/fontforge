@@ -40,8 +40,6 @@
 
 namespace ff::layout {
 
-using PrintGlyphMap = std::map<int, SplineChar*>;
-
 struct CairoFontRec {
     SplineFontProperties props;
     Cairo::RefPtr<Cairo::FtFontFace> face;
@@ -315,7 +313,7 @@ class CairoPainter {
 
     CairoFontList create_cairo_list();
 
-    void sort_glyphs(const PrintGlyphMap& print_map);
+    void build_and_order_print_map();
 };
 
 Cairo::RefPtr<Cairo::FtFontFace> create_cairo_face(SplineFont* sf);

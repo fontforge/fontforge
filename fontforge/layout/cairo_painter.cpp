@@ -929,7 +929,7 @@ double SampleTextPrinter::get_size(
 //                               CairoPainter                               //
 //////////////////////////////////////////////////////////////////////////////
 
-PrintGlyphMap build_glyph_map(SplineCharTTFMap* ttf_map);
+PrintGlyphVec build_glyph_map(SplineCharTTFMap* ttf_map);
 std::shared_ptr<shapers::IShaper> create_shaper(
     SplineFont* sf, std::shared_ptr<LayoutContext> context);
 
@@ -937,31 +937,7 @@ CairoPainter::CairoPainter(std::shared_ptr<LayoutContext> context)
     : context_(context) {
     cairo_list_ = create_cairo_list();
 
-    // TTF glyph indexes are populated when writing TTF, we can collect them now
-    // right after the write and use for Cairo rendering.
-    PrintGlyphMap print_map =
-        build_glyph_map(context_->make_glyph_ttf_map(context_->sf));
-    if (context_->fv) {
-        SplineChar** selected = context_->get_selection(context_->fv);
-        std::set<SplineChar*> selected_set;
-        for (SplineChar** it = selected; *it != NULL; ++it) {
-            selected_set.insert(*it);
-        }
-        free(selected);
-
-        // When selection is not empty, keep only selected glyphs. When
-        // selection is empty, keep all glyphs.
-        if (!selected_set.empty()) {
-            for (auto it = print_map.begin(); it != print_map.end();) {
-                if (selected_set.find(it->second) == selected_set.end()) {
-                    it = print_map.erase(it);
-                } else {
-                    ++it;
-                }
-            }
-        }
-    }
-    sort_glyphs(print_map);
+    build_and_order_print_map();
 }
 
 void CairoPainter::activate_full_glyph_printer(
@@ -1037,8 +1013,30 @@ CairoFontList CairoPainter::create_cairo_list() {
     return font_list;
 }
 
-void CairoPainter::sort_glyphs(const PrintGlyphMap& print_map) {
-    std::copy(print_map.begin(), print_map.end(), back_inserter(print_map_));
+void CairoPainter::build_and_order_print_map() {
+    // TTF glyph indexes are populated when writing TTF, we can collect them now
+    // right after the write and use for Cairo rendering.
+    print_map_ = build_glyph_map(context_->make_glyph_ttf_map(context_->sf));
+    if (context_->fv) {
+        SplineChar** selected = context_->get_selection(context_->fv);
+        std::set<SplineChar*> selected_set;
+        for (SplineChar** it = selected; *it != NULL; ++it) {
+            selected_set.insert(*it);
+        }
+        free(selected);
+
+        // When selection is not empty, keep only selected glyphs. When
+        // selection is empty, keep all glyphs.
+        if (!selected_set.empty()) {
+            print_map_.erase(
+                std::remove_if(print_map_.begin(), print_map_.end(),
+                               [&selected_set](const auto& p) {
+                                   return selected_set.count(p.second) == 0;
+                               }),
+                print_map_.end());
+        }
+    }
+
     // Sort encoded glyphs first, unenecoded glyphs second.
     std::sort(
         print_map_.begin(), print_map_.end(),
@@ -1096,11 +1094,11 @@ std::shared_ptr<shapers::IShaper> create_shaper(
     return shapers::Factory(shaper_context);
 }
 
-PrintGlyphMap build_glyph_map(SplineCharTTFMap* ttf_map) {
+PrintGlyphVec build_glyph_map(SplineCharTTFMap* ttf_map) {
     // Build map of TTF codepoints
-    PrintGlyphMap print_map;
+    PrintGlyphVec print_map;
     for (SplineCharTTFMap* entry = ttf_map; entry->glyph != NULL; ++entry) {
-        print_map[entry->ttf_glyph] = entry->glyph;
+        print_map.emplace_back(entry->ttf_glyph, entry->glyph);
     }
     free(ttf_map);
     return print_map;
