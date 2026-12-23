@@ -691,9 +691,9 @@ void FVTrans(FontViewBase *fv,SplineChar *sc,real transform[6], uint8_t *sel,
     if ( !(flags&fvt_dontmovewidth) )
 	if ( transform[0]>0 && transform[3]>0 && transform[1]==0 && transform[2]==0 ) {
 	    int widthset = sc->widthset;
-	    SCSynchronizeWidth(sc,sc->width*transform[0]+transform[4],sc->width,fv);
+	    SCSynchronizeWidth(sc,rint(sc->width*transform[0]+transform[4]),sc->width,fv);
 	    if ( !(flags&fvt_dontsetwidth) ) sc->widthset = widthset;
-	    sc->vwidth = sc->vwidth*transform[3]+transform[5];
+	    sc->vwidth = rint(sc->vwidth*transform[3]+transform[5]);
 	}
     if ( flags & fvt_scalepstpos ) {
 	for ( kp=sc->kerns; kp!=NULL; kp=kp->next )
