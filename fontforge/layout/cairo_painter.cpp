@@ -624,8 +624,10 @@ void SampleTextPrinter::draw_page(size_t page_number,
     auto cr = cairo_ctx->cr_;
 
     std::string font_name = cairo_list_[0].props.full_name;
-    init_document(cr, printable_area_, "Sample Text from " + font_name,
-                  top_margin_);
+    std::string title = (cairo_list_.size() == 1)
+                            ? std::string("Sample Text from ") + font_name
+                            : "Sample Text";
+    init_document(cr, printable_area_, title, top_margin_);
 
     // Check page number
     if (page_number >= pagination_list_.size()) return;
