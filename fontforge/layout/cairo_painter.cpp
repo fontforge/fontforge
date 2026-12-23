@@ -937,6 +937,8 @@ CairoPainter::CairoPainter(std::shared_ptr<LayoutContext> context)
     : context_(context) {
     cairo_list_ = create_cairo_list();
 
+    // TTF glyph indexes are populated when writing TTF, we can collect them now
+    // right after the write and use for Cairo rendering.
     PrintGlyphMap print_map =
         build_glyph_map(context_->make_glyph_ttf_map(context_->sf));
     if (context_->fv) {

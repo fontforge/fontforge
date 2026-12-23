@@ -303,6 +303,10 @@ class CairoPainter {
     // All the faces available to the painter.
     CairoFontList cairo_list_;
 
+    // This map connects glyph indexes in the dumped TTF fonts to SplineChar
+    // objects. Cairo needs TTF to render glyphs, so we need to know which
+    // SplineChar corresponds to which TTF glyph index.
+    //
     // Sorted with encoded glyph first (ordered by encoding), unencoded glyphs
     // second (ordered by glyph index).
     PrintGlyphVec print_map_;

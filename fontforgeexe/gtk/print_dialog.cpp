@@ -33,8 +33,6 @@
 #include "print_preview.hpp"
 #include "win32_utils.hpp"
 
-using ff::layout::PrintGlyphMap;
-
 // c_context is taken over, the caller should not free it.
 void print_dialog(GWindow gw, LayoutContext* c_context, char* sample_text) {
     // To avoid instability, the GTK application is lazily initialized only when
