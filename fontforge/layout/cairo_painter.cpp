@@ -608,12 +608,6 @@ SampleTextPrinter::SampleTextPrinter(std::shared_ptr<LayoutContext> context,
       script_(script),
       lang_(lang),
       features_(features) {
-    std::vector<SplineFontProperties> properties_list;
-    std::for_each(cairo_list_.begin(), cairo_list_.end(),
-                  [&properties_list](const auto& font) {
-                      properties_list.push_back(font.props);
-                  });
-
     calculate_layout(cr, printable_area, sample_text_);
     paginate(printable_area.height - top_margin_);
 }
