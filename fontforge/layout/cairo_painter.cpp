@@ -338,31 +338,30 @@ size_t FullDisplayPrinter::page_count() const {
 }
 
 std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
-    size_t max_slots) const {
+    size_t max_slots) {
     std::vector<GlyphLine> glyph_lines;
     if (print_map_.empty()) {
         return glyph_lines;
     }
 
-    size_t line_length = 0;
     int unicodeenc;
     context_->get_encoding(print_map_.front().second, &unicodeenc, NULL);
     bool no_encoded_glyphs = unicodeenc == -1;
 
     if (no_encoded_glyphs) {
-        line_length = (max_slots >= 20)   ? 20
-                      : (max_slots >= 10) ? 10
-                      : (max_slots >= 5)  ? 5
-                      : (max_slots >= 2)  ? 2
-                                          : 1;
+        line_length_ = (max_slots >= 20)   ? 20
+                       : (max_slots >= 10) ? 10
+                       : (max_slots >= 5)  ? 5
+                       : (max_slots >= 2)  ? 2
+                                           : 1;
     } else {
         // We want 2^n slots in a line, for the simplicity of hexadecimal
         // representation.
-        line_length = (max_slots >= 16)  ? 16
-                      : (max_slots >= 8) ? 8
-                      : (max_slots >= 4) ? 4
-                      : (max_slots >= 2) ? 2
-                                         : 1;
+        line_length_ = (max_slots >= 16)  ? 16
+                       : (max_slots >= 8) ? 8
+                       : (max_slots >= 4) ? 4
+                       : (max_slots >= 2) ? 2
+                                          : 1;
     }
 
     // Group encoded glyphs into lines.
@@ -377,7 +376,7 @@ std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
         }
 
         // round to a multiple of line_length
-        int prefix = codepoint / line_length * line_length;
+        int prefix = codepoint / line_length_ * line_length_;
 
         cp_lines[prefix].push_back({map_it->first, codepoint});
     }
@@ -389,9 +388,9 @@ std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
         snprintf(hex_label, 5, "%04X", cp_line.first);
 
         // Pad vector of glyph indexes with missing slots
-        std::vector<int> slots(line_length, -1);
+        std::vector<int> slots(line_length_, -1);
         for (const auto& [index, cp] : cp_line.second) {
-            slots[cp % line_length] = index;
+            slots[cp % line_length_] = index;
         }
 
         glyph_lines.emplace_back(GlyphLine{hex_label, true, slots});
@@ -404,7 +403,7 @@ std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
 
     // Add unencoded glyphs as a running sequence
     for (size_t i = 0; map_it != print_map_.end();) {
-        auto range_end = std::min(print_map_.end(), map_it + line_length);
+        auto range_end = std::min(print_map_.end(), map_it + line_length_);
 
         // Extract glyph indexes
         std::vector<int> indexes;
@@ -414,7 +413,7 @@ std::vector<FullDisplayPrinter::GlyphLine> FullDisplayPrinter::split_to_lines(
         glyph_lines.emplace_back(GlyphLine{std::to_string(i), false, indexes});
 
         map_it = range_end;
-        i += line_length;
+        i += line_length_;
     }
 
     return glyph_lines;
@@ -435,25 +434,37 @@ void FullDisplayPrinter::paginate(double char_area_height, double pointsize,
     bool has_unencoded_glyphs = (first_unencoded != glyph_lines_.end());
 
     // Check if the divider between encoded and unencoded glyphs forces putting
-    // less lines on a page. Effectively, the divider requires extravspace.
-    bool divider_pushes_line =
-        ((char_area_height - max_lines * (extravspace + pointsize)) <
-         extravspace);
+    // less lines on a page.
+    double divider_height =
+        (line_length_ <= 10)
+            ? extravspace_
+            : extravspace_ + page_title_height_ + top_code_area_height_;
+    // How many lines are pushed to the next page by the divider.
+    int divider_pushes_lines =
+        std::ceil((max_lines * (extravspace + pointsize) + divider_height -
+                   char_area_height) /
+                  (extravspace + pointsize));
+    divider_pushes_lines = std::max(divider_pushes_lines, 0);
+
     // Check if the divider is present and doesn't fall on the page break.
     bool divider_needed = has_encoded_glyphs && has_unencoded_glyphs &&
                           (divider_position % max_lines != 0);
+    if (!divider_needed) {
+        divider_pushes_lines = 0;
+    }
 
-    int num_pages = glyph_lines_.empty() ? 1
-                    : (divider_needed && divider_pushes_line)
-                        ? (glyph_lines_.size() / max_lines) + 1
-                        : ((glyph_lines_.size() - 1) / max_lines) + 1;
+    int num_pages =
+        glyph_lines_.empty()
+            ? 1
+            : ((glyph_lines_.size() + divider_pushes_lines - 1) / max_lines) +
+                  1;
     glyph_line_pagination_ = {0};
     for (size_t i = 1; i < num_pages; ++i) {
-        if (divider_needed && divider_pushes_line &&
-            (i * max_lines > divider_position)) {
-            // Shift unencoded lines if the divider pushes a line onto the next
-            // page.
-            glyph_line_pagination_.push_back(i * max_lines - 1);
+        if (i * max_lines > divider_position) {
+            // Shift unencoded lines if the divider pushes some lines onto the
+            // next page.
+            glyph_line_pagination_.push_back(i * max_lines -
+                                             divider_pushes_lines);
         } else {
             glyph_line_pagination_.push_back(i * max_lines);
         }
@@ -488,6 +499,28 @@ void FullDisplayPrinter::draw_glyphs_line(
     }
 }
 
+void FullDisplayPrinter::draw_labels(const Cairo::RefPtr<Cairo::Context>& cr,
+                                     double y_start, bool hex_labels) const {
+    static const std::vector<std::string> slot_labels_hex = {
+        "0", "1", "2", "3", "4", "5", "6", "7",
+        "8", "9", "A", "B", "C", "D", "E", "F"};
+    static const std::vector<std::string> slot_labels_dec = {
+        "0",  "1",  "2",  "3",  "4",  "5",  "6",  "7",  "8",  "9",
+        "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"};
+    const std::vector<std::string>& slot_labels =
+        hex_labels ? slot_labels_hex : slot_labels_dec;
+
+    cr->select_font_face("times", Cairo::FONT_SLANT_NORMAL,
+                         Cairo::FONT_WEIGHT_BOLD);
+    cr->set_font_size(page_title_height_);
+    for (size_t i = 0; i < line_length_; ++i) {
+        Cairo::Rectangle slot{margin_ + left_code_area_width_ + extrahspace_ +
+                                  i * (extrahspace_ + pointsize_),
+                              y_start, pointsize_, top_code_area_height_};
+        draw_centered_text(cr, slot, slot_labels[i]);
+    }
+}
+
 void FullDisplayPrinter::draw_page(size_t page_number,
                                    const PageContext* context) {
     auto* cairo_ctx = dynamic_cast<const CairoContext*>(context);
@@ -504,9 +537,6 @@ void FullDisplayPrinter::draw_page(size_t page_number,
     init_document(cr, printable_area_, title, top_margin_);
 
     cr->set_source_rgb(0, 0, 0);
-
-    size_t line_length =
-        glyph_lines_.empty() ? 16 : glyph_lines_[0].indexes.size();
 
     auto start_line_it = glyph_lines_.begin();
     auto end_line_it = start_line_it;
@@ -525,25 +555,8 @@ void FullDisplayPrinter::draw_page(size_t page_number,
 
     // The slot labels for encoded glyphs are hexadecimals, and for unencoded
     // glyphs are decimal numbers. For empty font we use hexadecimals too.
-    static const std::vector<std::string> slot_labels_hex = {
-        "0", "1", "2", "3", "4", "5", "6", "7",
-        "8", "9", "A", "B", "C", "D", "E", "F"};
-    static const std::vector<std::string> slot_labels_dec = {
-        "0",  "1",  "2",  "3",  "4",  "5",  "6",  "7",  "8",  "9",
-        "10", "11", "12", "13", "14", "15", "16", "17", "18", "19"};
-    const std::vector<std::string>& slot_labels =
-        (glyph_lines_.empty() || start_line_it->encoded) ? slot_labels_hex
-                                                         : slot_labels_dec;
-
-    cr->select_font_face("times", Cairo::FONT_SLANT_NORMAL,
-                         Cairo::FONT_WEIGHT_BOLD);
-    cr->set_font_size(page_title_height_);
-    for (size_t i = 0; i < line_length; ++i) {
-        Cairo::Rectangle slot{margin_ + left_code_area_width_ + extrahspace_ +
-                                  i * (extrahspace_ + pointsize_),
-                              top_margin_, pointsize_, top_code_area_height_};
-        draw_centered_text(cr, slot, slot_labels[i]);
-    }
+    bool hex_labels = (glyph_lines_.empty() || start_line_it->encoded);
+    draw_labels(cr, top_margin_, hex_labels);
 
     double y_start = top_margin_ + top_code_area_height_ + extravspace_;
 
@@ -553,11 +566,20 @@ void FullDisplayPrinter::draw_page(size_t page_number,
             std::prev(line_it)->encoded) {
             Cairo::Rectangle line_slot{
                 margin_ + left_code_area_width_ + extrahspace_, y_start,
-                line_length * (extrahspace_ + pointsize_) - extrahspace_, 0};
+                line_length_ * (extrahspace_ + pointsize_) - extrahspace_, 0};
+
             draw_rule(cr, line_slot, y_start, true);
 
-            // This provides a vertical shift after we have drawn a ruler
-            // between encoded and unencoded glyphs.
+            // In longer lines redraw the labels as decimal numbers to avoid
+            // confusion with the hex labels above.
+            if (line_length_ > 10) {
+                y_start += page_title_height_;
+                draw_labels(cr, y_start, false);
+                y_start += top_code_area_height_;
+            }
+
+            // This provides a vertical shift after we have drawn a ruler and
+            // the labels between encoded and unencoded glyphs.
             y_start += extravspace_;
         }
 

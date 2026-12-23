@@ -154,18 +154,21 @@ class FullDisplayPrinter : public CairoPrinterBase {
 
     // Full glyph display (grid), split into lines
     std::vector<GlyphLine> glyph_lines_;
+    size_t line_length_ = 16;
 
     // Pagination list for glyph_lines_, with i-th entry designating the
     // first line of the i-th page.
     std::vector<size_t> glyph_line_pagination_;
 
     // Returns vector of glyph lines.
-    std::vector<GlyphLine> split_to_lines(size_t max_slots) const;
+    std::vector<GlyphLine> split_to_lines(size_t max_slots);
     void paginate(double char_area_height, double pointsize,
                   double extravspace);
     void draw_glyphs_line(const Cairo::RefPtr<Cairo::Context>& cr,
                           const GlyphLine& glyph_line, double y_start,
                           double left_code_area_width, double pointsize) const;
+    void draw_labels(const Cairo::RefPtr<Cairo::Context>& cr, double y_start,
+                     bool hex_labels) const;
 };
 
 class MultiSizePrinter : public CairoPrinterBase {
