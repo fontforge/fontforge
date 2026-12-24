@@ -45,6 +45,24 @@ const double top_margin_ = 96;
 const double page_title_height_ = 12;
 const double full_glyph_top_margin_ = margin_ + page_title_height_;
 
+static std::pair<Cairo::RefPtr<Cairo::FtFontFace>, std::shared_ptr<FTC>>
+create_cairo_face(SplineFont* sf);
+
+static void setup_context(const Cairo::RefPtr<Cairo::Context>& cr);
+static void init_document(const Cairo::RefPtr<Cairo::Context>& cr,
+                          const Cairo::Rectangle& printable_area,
+                          const std::string& document_title, double top_margin);
+
+static void draw_rule(const Cairo::RefPtr<Cairo::Context>& cr,
+                      const Cairo::Rectangle& box, double level,
+                      bool horizontal);
+static void draw_centered_text(const Cairo::RefPtr<Cairo::Context>& cr,
+                               const Cairo::Rectangle& box,
+                               const std::string& text);
+static void draw_centered_glyph(const Cairo::RefPtr<Cairo::Context>& cr,
+                                const Cairo::Rectangle& box,
+                                unsigned long glyph_index);
+
 //////////////////////////////////////////////////////////////////////////////
 //                             FullGlyphPrinter                             //
 //////////////////////////////////////////////////////////////////////////////

@@ -323,20 +323,4 @@ class CairoPainter {
     void build_and_order_print_map();
 };
 
-std::pair<Cairo::RefPtr<Cairo::FtFontFace>, std::shared_ptr<FTC>>
-create_cairo_face(SplineFont* sf);
-
-void setup_context(const Cairo::RefPtr<Cairo::Context>& cr);
-void init_document(const Cairo::RefPtr<Cairo::Context>& cr,
-                   const Cairo::Rectangle& printable_area,
-                   const std::string& document_title, double top_margin);
-
-void draw_rule(const Cairo::RefPtr<Cairo::Context>& cr,
-               const Cairo::Rectangle& box, double level, bool horizontal);
-void draw_centered_text(const Cairo::RefPtr<Cairo::Context>& cr,
-                        const Cairo::Rectangle& box, const std::string& text);
-void draw_centered_glyph(const Cairo::RefPtr<Cairo::Context>& cr,
-                         const Cairo::Rectangle& box,
-                         unsigned long glyph_index);
-
 }  // namespace ff::layout
