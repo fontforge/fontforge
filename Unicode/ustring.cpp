@@ -716,10 +716,11 @@ int32_t utf8_ildb(const char **_text) {
 	    val = w*0x400 + w2 + 0x10000;
 	    text += 3;
     }
+	}
     *_text = (const char *) text;
 return( val );
 }
-}
+
 
 char *utf8_idpb(char *utf8_text,uint32_t ch,int flags) {
 /* Increment and deposit character, no '\0' appended */
