@@ -34,9 +34,6 @@
 #include <sstream>
 #include <set>
 
-extern "C" {
-#include "../fffreetype.h"
-}
 #include "gutils.h"
 #include "ustring.h"
 
@@ -973,27 +970,25 @@ CairoFontList CairoPainter::create_cairo_list() {
     SplineFont* current_sf = context_->sf;
     SplineFont** open_sfs = context_->collect_fonts(current_sf);
     SplineFontProperties* sf_properties = nullptr;
-    Cairo::RefPtr<Cairo::FtFontFace> ft_face;
     std::shared_ptr<shapers::IShaper> shaper;
-    std::map<Tag, bool> features;
 
     CairoFontList font_list;
 
     // By convention, the first element is the default font
     sf_properties = toCPP(SFGetProperties(current_sf));
-    ft_face = create_cairo_face(current_sf);
+    auto [ft_face, freetype_context] = create_cairo_face(current_sf);
     shaper = create_shaper(current_sf, context_);
-    font_list.push_back(
-        CairoFontRec{*sf_properties, ft_face, shaper, current_sf});
+    font_list.push_back(CairoFontRec{*sf_properties, ft_face, shaper,
+                                     current_sf, freetype_context});
     delete sf_properties;
 
     if (open_sfs) {
         for (SplineFont** sf_it = open_sfs; *sf_it != nullptr; ++sf_it) {
             sf_properties = toCPP(SFGetProperties(*sf_it));
-            ft_face = create_cairo_face(*sf_it);
+            std::tie(ft_face, freetype_context) = create_cairo_face(*sf_it);
             shaper = create_shaper(*sf_it, context_);
-            font_list.push_back(
-                CairoFontRec{*sf_properties, ft_face, shaper, *sf_it});
+            font_list.push_back(CairoFontRec{*sf_properties, ft_face, shaper,
+                                             *sf_it, freetype_context});
             delete sf_properties;
         }
     }
@@ -1076,20 +1071,20 @@ static void set_surface_metadata(const Cairo::RefPtr<Cairo::Context>& cr,
     }
 }
 
-Cairo::RefPtr<Cairo::FtFontFace> create_cairo_face(SplineFont* sf) {
+std::pair<Cairo::RefPtr<Cairo::FtFontFace>, std::shared_ptr<FTC>>
+create_cairo_face(SplineFont* sf) {
     FTC* ftc = (FTC*)_FreeTypeFontContext(sf, NULL, NULL, ly_fore, ff_ttf,
                                           ttf_flag_otmode, NULL);
+    std::shared_ptr<FTC> context(ftc, &FreeTypeFreeContext);
     FT_Face face = ftc->face;
 
-    // TODO: Correctly release face - see Cairo docs
-    auto cairo_face = Cairo::FtFontFace::create(face, 0);
-    return cairo_face;
+    return {Cairo::FtFontFace::create(face, 0), context};
 }
 
 std::shared_ptr<shapers::IShaper> create_shaper(
     SplineFont* sf, std::shared_ptr<LayoutContext> context) {
     auto shaper_context =
-        std::shared_ptr<ShaperContext>(context->make_shaper_context());
+        std::shared_ptr<ShaperContext>(context->make_shaper_context(), &free);
     shaper_context->sf = sf;
     return shapers::Factory(shaper_context);
 }

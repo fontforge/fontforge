@@ -38,6 +38,10 @@
 #include "i_shaper.hpp"
 #include "shaper_shim.hpp"
 
+extern "C" {
+#include "../fffreetype.h"
+}
+
 namespace ff::layout {
 
 struct CairoFontRec {
@@ -45,6 +49,9 @@ struct CairoFontRec {
     Cairo::RefPtr<Cairo::FtFontFace> face;
     std::shared_ptr<shapers::IShaper> shaper;
     SplineFont* sf;
+    std::shared_ptr<FTC> freetype_context;
+
+    ~CairoFontRec() { face.clear(); }
 };
 
 // A collection of all the available fonts. By convention, the first element is
@@ -316,7 +323,8 @@ class CairoPainter {
     void build_and_order_print_map();
 };
 
-Cairo::RefPtr<Cairo::FtFontFace> create_cairo_face(SplineFont* sf);
+std::pair<Cairo::RefPtr<Cairo::FtFontFace>, std::shared_ptr<FTC>>
+create_cairo_face(SplineFont* sf);
 
 void setup_context(const Cairo::RefPtr<Cairo::Context>& cr);
 void init_document(const Cairo::RefPtr<Cairo::Context>& cr,
