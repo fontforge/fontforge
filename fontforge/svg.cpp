@@ -1601,10 +1601,25 @@ static SplineSet *SVGParseExtendedPath(xmlNodePtr svg, xmlNodePtr top) {
 return( head );
 }
 
+/* a magic number to make cubic beziers approximate ellipses        */
+/*            4/3 * ( sqrt(2) - 1 ) = 0.55228...                    */
+/*   also     4/3 * tan(t/4)   where t = 90 b/c we do 4 curves      */
+static const double ellipse_magic = 0.5522847498307933984022516322796;
+
+/* Join two points with a quarter of an ellipse. The tangents at its  */
+/*  ends meet in (x,y), the corner which is rounded off               */
+static void SVGMakeCorner(SplinePoint *from, SplinePoint *to, double x, double y) {
+    from->nextcp.x = from->me.x + ellipse_magic*(x-from->me.x);
+    from->nextcp.y = from->me.y + ellipse_magic*(y-from->me.y);
+    to->prevcp.x = to->me.x + ellipse_magic*(x-to->me.x);
+    to->prevcp.y = to->me.y + ellipse_magic*(y-to->me.y);
+    SplineMake(from,to,false);
+}
+
 static SplineSet *SVGParseRect(xmlNodePtr rect) {
 	/* x,y,width,height,rx,ry */
     double x,y,width,height,rx,ry;
-    char *num;
+    char *num, *end;
     SplinePoint *sp;
     SplineSet *cur;
 
@@ -1633,24 +1648,28 @@ return( NULL );
     } else
 return( NULL );
 
-    rx = ry = 0;
+    /* A missing (or invalid) radius takes the value of the other one */
+    rx = ry = -1;
     num = (char *) xmlGetProp(rect,(xmlChar *) "rx");
     if ( num!=NULL ) {
-	ry = rx = strtod((char *) num,NULL);
+	rx = strtod((char *) num,&end);
+	if ( end==num ) rx = -1;		/* "auto" */
 	xmlFree(num);
     }
     num = (char *) xmlGetProp(rect,(xmlChar *) "ry");
     if ( num!=NULL ) {
-	ry = strtod((char *) num,NULL);
-	if ( rx==0 ) ry = rx;
+	ry = strtod((char *) num,&end);
+	if ( end==num ) ry = -1;
 	xmlFree(num);
     }
+    if ( rx<0 ) rx = ry;
+    if ( ry<0 ) ry = rx;
 
     if ( 2*rx>width ) rx = width/2;
     if ( 2*ry>height ) ry = height/2;
 
     cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
-    if ( rx==0 ) {
+    if ( rx<=0 || ry<=0 ) {
 	cur->first = SplinePointCreate(x,y+height);
 	cur->last = SplinePointCreate(x+width,y+height);
 	SplineMake(cur->first,cur->last,true);
@@ -1663,47 +1682,38 @@ return( NULL );
 	cur->last = cur->first;
 return( cur );
     } else {
-	cur->first = SplinePointCreate(x,y+height-ry);
-	cur->last = SplinePointCreate(x+rx,y+height);
-	cur->first->nextcp.x = x; cur->first->nextcp.y = y+height;
-	cur->last->prevcp = cur->first->nextcp;
-	SplineMake(cur->first,cur->last,false);
-	if ( rx<2*width ) {
+	cur->first = cur->last = SplinePointCreate(x,y+height-ry);
+	sp = SplinePointCreate(x+rx,y+height);
+	SVGMakeCorner(cur->last,sp,x,y+height);
+	cur->last = sp;
+	if ( 2*rx<width ) {
 	    sp = SplinePointCreate(x+width-rx,y+height);
-	    SplineMake(cur->last,sp,true);
+	    SplineMake(cur->last,sp,false);
 	    cur->last = sp;
 	}
 	sp = SplinePointCreate(x+width,y+height-ry);
-	sp->prevcp.x = x+width; sp->prevcp.y = y+height;
-	cur->last->nextcp = sp->prevcp;
-	SplineMake(cur->last,sp,false);
+	SVGMakeCorner(cur->last,sp,x+width,y+height);
 	cur->last = sp;
-	if ( ry<2*height ) {
+	if ( 2*ry<height ) {
 	    sp = SplinePointCreate(x+width,y+ry);
 	    SplineMake(cur->last,sp,false);
 	    cur->last = sp;
 	}
 	sp = SplinePointCreate(x+width-rx,y);
-	sp->prevcp.x = x+width; sp->prevcp.y = y;
-	cur->last->nextcp = sp->prevcp;
-	SplineMake(cur->last,sp,false);
+	SVGMakeCorner(cur->last,sp,x+width,y);
 	cur->last = sp;
-	if ( rx<2*width ) {
+	if ( 2*rx<width ) {
 	    sp = SplinePointCreate(x+rx,y);
 	    SplineMake(cur->last,sp,false);
 	    cur->last = sp;
 	}
-	cur->last->nextcp.x = x; cur->last->nextcp.y = y;
-	if ( ry>=2*height ) {
-	    cur->first->prevcp = cur->last->nextcp;
-	} else {
+	if ( 2*ry<height ) {
 	    sp = SplinePointCreate(x,y+ry);
-	    sp->prevcp = cur->last->nextcp;
-	    SplineMake(cur->last,sp,false);
-	    cur->last = sp;
-	}
-	SplineMake(cur->last,cur->first,false);
-	cur->first = cur->last;
+	    SVGMakeCorner(cur->last,sp,x,y);
+	    SplineMake(sp,cur->first,false);
+	} else
+	    SVGMakeCorner(cur->last,cur->first,x,y);
+	cur->last = cur->first;
 return( cur );
     }
 }
@@ -1793,13 +1803,9 @@ return( NULL );
     if ( rx<0 ) rx = -rx;
     if ( ry<0 ) ry = -ry;
 
-    /* a magic number to make cubic beziers approximate ellipses    */
-    /*            4/3 * ( sqrt(2) - 1 ) = 0.55228...                */
-    /*   also     4/3 * tan(t/4)   where t = 90 b/c we do 4 curves  */
-    double magic = 0.5522847498307933984022516322796;
     /* offset from on-curve point to control points                 */
-    double drx = rx * magic;
-    double dry = ry * magic;
+    double drx = rx * ellipse_magic;
+    double dry = ry * ellipse_magic;
     cur = (SplineSet *) chunkalloc(sizeof(SplineSet));
     cur->first = SplinePointCreate(cx-rx,cy);
     cur->first->nextcp.x = cx-rx; cur->first->nextcp.y = cy+dry;
