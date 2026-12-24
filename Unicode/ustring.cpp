@@ -705,14 +705,15 @@ int32_t utf8_ildb(const char **_text) {
 	    text += 2;
 	}
     } else {
-	int w = ( ((ch&0x7)<<2) | ((text[0]&0x30)>>4) )-1, w2;
-	w = (w<<6) | ((text[0]&0xf)<<2) | ((text[1]&0x30)>>4);
-	w2 = ((text[1]&0xf)<<6) | (text[2]&0x3f);
-	val = w*0x400 + w2 + 0x10000;
-	if ( *text<0x80 || text[1]<0x80 || text[2]<0x80 ||
-		*text>=0xc0 || text[1]>=0xc0 || text[2]>=0xc0 )
+	if ( text[0]<0x80 || text[0]>=0xc0 ||
+		text[1]<0x80 || text[1]>=0xc0 ||
+		text[2]<0x80 || text[2]>=0xc0 ) {
 	    val = -1;
-	else
+	} else {
+	    int w = ( ((ch&0x7)<<2) | ((text[0]&0x30)>>4) )-1, w2;
+	    w = (w<<6) | ((text[0]&0xf)<<2) | ((text[1]&0x30)>>4);
+	    w2 = ((text[1]&0xf)<<6) | (text[2]&0x3f);
+	    val = w*0x400 + w2 + 0x10000;
 	    text += 3;
     }
     *_text = (const char *) text;
