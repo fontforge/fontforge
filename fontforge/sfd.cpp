@@ -5265,7 +5265,7 @@ return( NULL );
 		/* SFDIR doesn't save "BeginChars", so just allocate whatever is necessary. */
 		SFDSizeMap(sf->map,sf->glyphcnt,enc+1);
 	    }
-	    if (enc != -1 && sf->map && sf->map->map[enc] != -1) {
+	    if (enc >= 0 && sf->map && enc < sf->map->encmax && sf->map->map[enc] != -1) {
 		/* Multiple glyphs with same encoding are not accessible from
 		   FontView, and we consider them corrupted. */
 		SFDFixDuplicateEnc(sf, enc);
