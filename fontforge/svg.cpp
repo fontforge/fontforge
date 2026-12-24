@@ -1608,7 +1608,7 @@ static const double ellipse_magic = 0.5522847498307933984022516322796;
 
 /* Join two points with a quarter of an ellipse. The tangents at its  */
 /*  ends meet in (x,y), the corner which is rounded off               */
-static void SVGMakeCorner(SplinePoint *from, SplinePoint *to, double x, double y) {
+static void SVGMakeEllipticCorner(SplinePoint *from, SplinePoint *to, double x, double y) {
     from->nextcp.x = from->me.x + ellipse_magic*(x-from->me.x);
     from->nextcp.y = from->me.y + ellipse_magic*(y-from->me.y);
     to->prevcp.x = to->me.x + ellipse_magic*(x-to->me.x);
@@ -1684,7 +1684,7 @@ return( cur );
     } else {
 	cur->first = cur->last = SplinePointCreate(x,y+height-ry);
 	sp = SplinePointCreate(x+rx,y+height);
-	SVGMakeCorner(cur->last,sp,x,y+height);
+	SVGMakeEllipticCorner(cur->last,sp,x,y+height);
 	cur->last = sp;
 	if ( 2*rx<width ) {
 	    sp = SplinePointCreate(x+width-rx,y+height);
@@ -1692,7 +1692,7 @@ return( cur );
 	    cur->last = sp;
 	}
 	sp = SplinePointCreate(x+width,y+height-ry);
-	SVGMakeCorner(cur->last,sp,x+width,y+height);
+	SVGMakeEllipticCorner(cur->last,sp,x+width,y+height);
 	cur->last = sp;
 	if ( 2*ry<height ) {
 	    sp = SplinePointCreate(x+width,y+ry);
@@ -1700,7 +1700,7 @@ return( cur );
 	    cur->last = sp;
 	}
 	sp = SplinePointCreate(x+width-rx,y);
-	SVGMakeCorner(cur->last,sp,x+width,y);
+	SVGMakeEllipticCorner(cur->last,sp,x+width,y);
 	cur->last = sp;
 	if ( 2*rx<width ) {
 	    sp = SplinePointCreate(x+rx,y);
@@ -1709,10 +1709,10 @@ return( cur );
 	}
 	if ( 2*ry<height ) {
 	    sp = SplinePointCreate(x,y+ry);
-	    SVGMakeCorner(cur->last,sp,x,y);
+	    SVGMakeEllipticCorner(cur->last,sp,x,y);
 	    SplineMake(sp,cur->first,false);
 	} else
-	    SVGMakeCorner(cur->last,cur->first,x,y);
+	    SVGMakeEllipticCorner(cur->last,cur->first,x,y);
 	cur->last = cur->first;
 return( cur );
     }
