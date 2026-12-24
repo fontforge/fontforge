@@ -37,18 +37,35 @@
 
 namespace ff::layout {
 
-static const std::map<int16_t, std::string> weight_to_name = {
-    {100, "thin"},    {200, "extra-light"}, {300, "light"},
-    {400, "regular"}, {500, "medium"},      {600, "semi-bold"},
-    {700, "bold"},    {800, "extra-bold"},  {900, "black"}};
+static std::string weight_to_name(int16_t weight) {
+    static const std::map<int16_t, std::string> weight_to_name_ = {
+        {100, "thin"},    {200, "extra-light"}, {300, "light"},
+        {400, "regular"}, {500, "medium"},      {600, "semi-bold"},
+        {700, "bold"},    {800, "extra-bold"},  {900, "black"}};
+    auto it = weight_to_name_.find(weight);
+    if (it != weight_to_name_.end()) {
+        return it->second;
+    }
+    return std::to_string(weight);
+}
+
 static const std::map<std::string, int16_t> name_to_weight = {
     {"thin", 100},    {"extra-light", 200}, {"light", 300},
     {"regular", 400}, {"medium", 500},      {"semi-bold", 600},
     {"bold", 700},    {"extra-bold", 800},  {"black", 900}};
-static const std::map<int16_t, std::string> stretch_to_name = {
-    {1, "ultra-condensed"}, {2, "extra-condensed"}, {3, "condensed"},
-    {4, "semi-condensed"},  {5, "normal"},          {6, "semi-expanded"},
-    {7, "expanded"},        {8, "extra-expanded"},  {9, "ultra-expanded"}};
+
+static std::string stretch_to_name(int16_t stretch) {
+    static const std::map<int16_t, std::string> stretch_to_name_ = {
+        {1, "ultra-condensed"}, {2, "extra-condensed"}, {3, "condensed"},
+        {4, "semi-condensed"},  {5, "normal"},          {6, "semi-expanded"},
+        {7, "expanded"},        {8, "extra-expanded"},  {9, "ultra-expanded"}};
+    auto it = stretch_to_name_.find(stretch);
+    if (it != stretch_to_name_.end()) {
+        return it->second;
+    }
+    return std::to_string(stretch);
+}
+
 static const std::map<std::string, int16_t> name_to_stretch = {
     {"ultra-condensed", 1}, {"extra-condensed", 2}, {"condensed", 3},
     {"semi-condensed", 4},  {"normal", 5},          {"semi-expanded", 6},
@@ -68,12 +85,12 @@ std::stringstream RichTextFontSelector::xml_manifest() const {
         unicode_buffer << "<name>" << properties.full_name << "</name>";
         if (properties.os2_weight >= 0) {
             unicode_buffer << "<weight>"
-                           << weight_to_name.at(properties.os2_weight)
+                           << weight_to_name(properties.os2_weight)
                            << "</weight>";
         }
         if (properties.os2_width >= 0) {
             unicode_buffer << "<stretch>"
-                           << stretch_to_name.at(properties.os2_width)
+                           << stretch_to_name(properties.os2_width)
                            << "</stretch>";
         }
         if (properties.italic) {
