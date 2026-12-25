@@ -39,33 +39,6 @@
 
 namespace ff::widget {
 
-void dump_character(Glib::ustring& unicode_buffer, const gunichar& character) {
-    Glib::ustring seq;
-    switch (character) {
-        case '<':
-            seq = "&lt;";
-            break;
-        case '\"':
-            seq = "&quot;";
-            break;
-        case '\'':
-            seq = "&apos;";
-            break;
-        case '>':
-            seq = "&gt;";
-            break;
-        case '&':
-            seq = "&amp;";
-            break;
-    }
-
-    if (seq.empty()) {
-        unicode_buffer += character;
-    } else {
-        unicode_buffer += seq;
-    }
-}
-
 // Dumps the content of a Gtk::TextBuffer to a string, with all the TextBuffer
 // tags serialized as XML tags. The result is not a proper XML, since its tags
 // can be interleaved and not properly nested.
@@ -82,11 +55,14 @@ std::string dump_text_buffer(
             for (auto tag : tags) {
                 Glib::ustring tag_name = tag->property_name();
                 // Dump the tag in raw format, without normalizing.
-                unicode_buffer += (opening ? "<" : "</") + tag_name + ">";
+                unicode_buffer += layout::TAG_START;
+                if (!opening) unicode_buffer += '/';
+                unicode_buffer += tag_name;
+                unicode_buffer += layout::TAG_END;
             }
         }
 
-        dump_character(unicode_buffer, *it);
+        unicode_buffer += *it;
     }
 
     return unicode_buffer;

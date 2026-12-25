@@ -33,6 +33,12 @@
 
 namespace ff::layout {
 
+// Special characters used to encode tags in Gtk::TextBuffer dump. These
+// characters are chosen to be outside of the Unicode range, so they won't
+// conflict with any valid text.
+static const char TAG_START = 0x1E;
+static const char TAG_END = 0x1F;
+
 // A sequence of text segments with associated tags.
 using ParsedRichText = std::vector<
     std::pair<std::vector<std::string> /*tags*/, std::string /*text*/>>;

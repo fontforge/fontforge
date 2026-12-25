@@ -35,6 +35,8 @@
 #include <sstream>
 #include <stack>
 
+#include <libxml/tree.h>
+
 namespace ff::layout {
 
 static std::string weight_to_name(int16_t weight) {
@@ -112,9 +114,7 @@ std::string RichTextFontSelector::compose_sample_text_xml(
 
     dump_tag(unicode_buffer, "ff-sample", true);
     unicode_buffer += manifest;
-    dump_tag(unicode_buffer, "body", true);
     unicode_buffer += normalized_xml;
-    dump_tag(unicode_buffer, "body", false);
     dump_tag(unicode_buffer, "ff-sample", false);
     return unicode_buffer;
 }
@@ -262,10 +262,30 @@ void dump_tag(std::string& unicode_buffer, const std::string& tag_name,
     unicode_buffer.push_back('>');
 }
 
+xmlNodePtr dump_tag(xmlNodePtr parent, const std::string& tag_name,
+                    bool opening) {
+    std::string name, value;
+    size_t delim = tag_name.find('|');
+    if (delim != std::string::npos) {
+        name = tag_name.substr(0, delim);
+        value = tag_name.substr(delim + 1);
+    } else {
+        name = tag_name;
+    }
+
+    xmlNodePtr node = xmlNewChild(parent, NULL, BAD_CAST name.c_str(), NULL);
+    if (!value.empty()) {
+        xmlNewProp(node, BAD_CAST "value", BAD_CAST value.c_str());
+    }
+    return node;
+}
+
 std::string normalize_text_buffer_dump(const std::string& dump) {
     std::string text, tag;
     std::istringstream input(dump);
     std::string unicode_buffer;
+    xmlNodePtr body_node = xmlNewNode(NULL, BAD_CAST "body");
+    xmlNodePtr current_node = body_node;
 
     // Gtk::TextBuffer doesn't enforce nested ranges, so the sequence
     // "aa<bold>bc<italic>dd</bold>efg</italic>hi" is perfectly valid. We will
@@ -273,14 +293,15 @@ std::string normalize_text_buffer_dump(const std::string& dump) {
     // convention.
     std::stack<std::string> open_tags;
 
-    while (std::getline(input, text, '<') && std::getline(input, tag, '>')) {
+    while (std::getline(input, text, TAG_START) &&
+           std::getline(input, tag, TAG_END)) {
         // Dump the text before the tag.
-        unicode_buffer += text;
+        xmlAddChild(current_node, xmlNewText(BAD_CAST text.c_str()));
 
         // Just dump the opening tag. All problems are resolved when we
         // encounter the closing tag.
         if (tag.size() == 0 || tag.front() != '/') {
-            dump_tag(unicode_buffer, tag, true);
+            current_node = dump_tag(current_node, tag, true);
             open_tags.push(tag);
             continue;
         }
@@ -292,7 +313,7 @@ std::string normalize_text_buffer_dump(const std::string& dump) {
         // Try to close the tags in the reverse order of opening
         tag.erase(0, 1);  // Remove the leading '/'
         while (!open_tags.empty() && tag != open_tags.top()) {
-            dump_tag(unicode_buffer, open_tags.top(), false);
+            current_node = current_node->parent;
             temporarily_closed_tags.push(open_tags.top());
             open_tags.pop();
         }
@@ -303,7 +324,7 @@ std::string normalize_text_buffer_dump(const std::string& dump) {
                       << " doesn't match any open tags." << std::endl;
         } else {
             // Closing tag correctly corresponds to the latest open tag
-            dump_tag(unicode_buffer, tag, false);
+            current_node = current_node->parent;
             open_tags.pop();
         }
 
@@ -311,20 +332,24 @@ std::string normalize_text_buffer_dump(const std::string& dump) {
         // conflicts.
         while (!temporarily_closed_tags.empty()) {
             const std::string& tag_name = temporarily_closed_tags.top();
-            dump_tag(unicode_buffer, tag_name, true);
+            current_node = dump_tag(current_node, tag_name, true);
             open_tags.push(tag_name);
             temporarily_closed_tags.pop();
         }
     }
 
     // Push back whatever text has left.
-    unicode_buffer += text;
+    xmlAddChild(current_node, xmlNewText(BAD_CAST text.c_str()));
 
     // Dump the remaining closing tags, if any. This is not an error.
     while (!open_tags.empty()) {
-        dump_tag(unicode_buffer, open_tags.top(), false);
         open_tags.pop();
     }
+
+    xmlBufferPtr buf = xmlBufferCreate();
+    int bytes_written = xmlNodeDump(buf, NULL, body_node, 0, 1);
+    unicode_buffer = std::string((const char*)buf->content, bytes_written);
+    xmlBufferFree(buf);
 
     return unicode_buffer;
 }

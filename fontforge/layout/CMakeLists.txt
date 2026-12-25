@@ -17,6 +17,7 @@ if(ENABLE_GUI)
     fontforge_common_headers
     gunicode
     shapers
+    LibXml2::LibXml2
     PkgConfig::CairoMM
   )
   if(ENABLE_FREETYPE_DEBUGGER)
