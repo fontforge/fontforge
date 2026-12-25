@@ -1,5 +1,12 @@
-# Scaling must round advance widths and heights to the nearest integer, not
-# truncate them. See https://github.com/fontforge/fontforge/discussions/5735
+# Scaling a glyph must round its advance width and height to the nearest integer.
+#
+# Both are stored as integers, but the scaled values usually are not integers.
+# They used to be truncated, which made many glyphs one unit too narrow: going
+# from 2048 to 1000 units per em, a width of 569 became 277, although the exact
+# value is 277.83.
+#
+# The em size, font.transform() and glyph.transform() all scale through the same
+# function (FVTrans), so each of them is tested here.
 
 import fontforge
 import psMat
@@ -55,7 +62,8 @@ check(font, "glyph.transform")
 font = make_font()
 font["A"].width = -569
 font.em = 1000
-assert font["A"].width == -278, font["A"].width
+width = font["A"].width
+assert width == -278, f"negative width: -569 became {width}, expected -278"
 
 # A reference keeps the width of the glyph it takes its metrics from
 font = make_font()
@@ -64,4 +72,6 @@ composite.addReference("A")
 composite.useRefsMetrics("A")
 composite.width = 569
 font.em = 1000
-assert font["a"].width == font["A"].width == 278, font["a"].width
+base, width = font["A"].width, font["a"].width
+assert base == 278, f"referenced glyph: width 569 became {base}, expected 278"
+assert width == base, f"composite: width is {width}, expected {base} as in the glyph it references"
