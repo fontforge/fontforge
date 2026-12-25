@@ -4839,27 +4839,116 @@ static int Stroke_Parse(StrokeInfo *si, PyObject *args, PyObject *keywds) {
 
 static int LayerArgToLayer(SplineFont *sf, PyObject* layerp);
 
-static const char *layer_export_keywords[] = { "filename", "usetransform", "usesystem", "asksystem", NULL };
+static bool is_raster_type(const char* type) {
+    return (strcasecmp(type, "xbm") == 0 || strcasecmp(type, "bmp") == 0 ||
+            strcasecmp(type, "png") == 0);
+}
+
+// It's ok to break up the error message, since it is not localized.
+static bool verify_type_for_buffer(const char* type, const char* context) {
+    if (type == NULL) {
+        PyErr_Format(PyExc_TypeError, "Type must be specified when %s",
+                     context);
+        return false;
+    }
+    if (strcasecmp(type, "svg") != 0) {
+        PyErr_Format(PyExc_TypeError, "Only 'svg' type is supported when %s",
+                     context);
+        return false;
+    }
+    return true;
+}
+
+// It's ok to break up the error message, since it is not localized.
+static bool derive_type_from_filename(PyObject* filename_obj, const char*& type,
+                                      std::string& filename,
+                                      const char* operation) {
+    if (type != NULL) {
+        PyErr_Format(PyExc_TypeError,
+                     "The type is derived from extension when %s to file, it "
+                     "should not be specified",
+                     operation);
+        return false;
+    }
+
+    char* tmp = utf82def_copy(PyUnicode_AsUTF8(filename_obj));
+    if (tmp == NULL) {
+        // Deliver the exception from PyUnicode_AsUTF8().
+        return false;
+    }
+
+    filename = tmp;
+    free(tmp);
+
+    size_t dot_pos = filename.rfind('.');
+    if (dot_pos != std::string::npos)
+        type = filename.c_str() + dot_pos + 1;
+    else
+        type = filename.c_str();
+
+    return true;
+}
+
+static bool prepare_output(PyObject* filename_or_blob, const char*& type,
+                           std::string& filename, FILE*& file,
+                           std::unique_ptr<std::ostream>& stream) {
+    if (PyByteArray_Check(filename_or_blob)) {
+        if (!verify_type_for_buffer(type, "exporting to bytearray"))
+            return false;
+        stream = std::make_unique<std::ostringstream>();
+    } else if (PyUnicode_Check(filename_or_blob)) {
+        if (!derive_type_from_filename(filename_or_blob, type, filename,
+                                       "exporting"))
+            return false;
+    } else {
+        PyErr_Format(PyExc_TypeError,
+                     "The first argument must be a bytearray or a string "
+                     "(filename)");
+        return false;
+    }
+
+    if (!is_raster_type(type)) {
+        bool is_svg = (strcasecmp(type, "svg") == 0);
+        if (is_svg) {
+            if (!stream)
+                stream =
+                    std::make_unique<std::ofstream>(filename, std::ios::binary);
+        } else
+            file = fopen(filename.c_str(), "wb");
+
+        if (is_svg && stream->fail() || !is_svg && file == NULL) {
+            PyErr_SetFromErrnoWithFilename(PyExc_IOError, filename.c_str());
+            return false;
+        }
+    }
+    return true;
+}
+
+static const char *layer_export_keywords[] = { "filename", "usetransform", "usesystem", "asksystem", "type", NULL };
 
 static PyObject *PyFFLayer_export(PyFF_Layer *self, PyObject *args,
                                   PyObject *keywds) {
-    char *filename;
-    char *locfilename = NULL;
-    char *pt;
-    FILE *file;
+    std::string locfilename;
+    const char *type=NULL;
+    FILE *file=NULL;
     SplineChar sc;
     Layer dummylayers[2];
     int use_system = false, ask_system = false;
     ExportParams ep, *epp;
+    PyObject *filename_or_blob=NULL;
+    std::unique_ptr<std::ostream> stream;
 
     InitExportParams(&ep);
 
-    if ( !PyArg_ParseTupleAndKeywords(args,keywds,"s|$ppp",
-                                      (char**)layer_export_keywords,&filename,
+    if ( !PyArg_ParseTupleAndKeywords(args,keywds,"O|$ppps",
+                                      (char**)layer_export_keywords,&filename_or_blob,
                                       &ep.use_transform, &use_system,
-                                      &ask_system) )
+                                      &ask_system, &type) )
 	return( NULL );
-    locfilename = utf82def_copy(filename);
+
+    if (!prepare_output(filename_or_blob, type, locfilename, file, stream)) {
+        return NULL;
+    }
 
     if ( use_system || ask_system ) {
 	epp = ExportParamsState();
@@ -4867,16 +4956,6 @@ static PyObject *PyFFLayer_export(PyFF_Layer *self, PyObject *args,
 	    ExportParamsDlg(epp);
     } else
 	epp = &ep;
-
-    pt = strrchr(locfilename,'.');
-    if ( pt==NULL ) pt=locfilename;
-
-    file = fopen( locfilename,"wb");
-    if ( file==NULL ) {
-	PyErr_SetFromErrnoWithFilename(PyExc_IOError,locfilename);
-	free(locfilename);
-return( NULL );
-    }
 
     memset(&sc,0,sizeof(sc));
     memset(dummylayers,0,sizeof(dummylayers));
@@ -4886,32 +4965,37 @@ return( NULL );
     dummylayers[ly_fore].splines = SSFromLayer(self);
     dummylayers[ly_fore].order2 = self->is_quadratic;
 
-    if ( strcasecmp(pt,".eps")==0 || strcasecmp(pt,".ps")==0 || strcasecmp(pt,".art")==0 )
+    if ( strcasecmp(type,"eps")==0 || strcasecmp(type,"ps")==0 || strcasecmp(type,"art")==0 )
 	_ExportEPS(file,&sc,ly_fore,true);
-    else if ( strcasecmp(pt,".pdf")==0 )
+    else if ( strcasecmp(type,"pdf")==0 )
 	_ExportPDF(file,&sc,ly_fore);
-    else if ( strcasecmp(pt,".svg")==0 )
-	_ExportSVG(file,&sc,ly_fore,epp);
-    else if ( strcasecmp(pt,".glif")==0 )
+    else if ( strcasecmp(type,"svg")==0 )
+	_ExportSVG(*stream,&sc,ly_fore,epp);
+    else if ( strcasecmp(type,"glif")==0 )
 	_ExportGlif(file,&sc,ly_fore,3);
-    else if ( strcasecmp(pt,".glif2")==0 )
+    else if ( strcasecmp(type,"glif2")==0 )
 	_ExportGlif(file,&sc,ly_fore,2);
-    else if ( strcasecmp(pt,".glif3")==0 )
+    else if ( strcasecmp(type,"glif3")==0 )
 	_ExportGlif(file,&sc,ly_fore,3);
-    else if ( strcasecmp(pt,".plate")==0 )
+    else if ( strcasecmp(type,"plate")==0 )
 	_ExportPlate(file,&sc,ly_fore);
     /* else if ( strcasecmp(pt,".fig")==0 )*/
     else {
-	PyErr_Format(PyExc_ValueError, "Unknown file name extension \"%s\" to export", pt );
-	free( locfilename );
-	fclose(file);
+	PyErr_Format(PyExc_ValueError, "Unknown file name extension \"%s\" to export", type );
+	if (file) fclose(file);
 	SplinePointListsFree(dummylayers[ly_fore].splines);
 return( NULL );
     }
-    fclose(file);
+
+    if (file)
+	fclose(file);
+    else if ( dynamic_cast<std::ostringstream*>(stream.get()) ) {
+	std::string svg_content = static_cast<std::ostringstream*>(stream.get())->str();
+	PyByteArray_Resize(filename_or_blob, svg_content.size());
+	memcpy(PyByteArray_AsString(filename_or_blob), svg_content.c_str(), svg_content.size());
+    }
 
     SplinePointListsFree(dummylayers[ly_fore].splines);
-    free( locfilename );
 Py_RETURN( self );
 }
 
@@ -8799,62 +8883,26 @@ static bool prepare_input(PyObject* filename_or_blob, const char*& type,
                           std::string& filename, FILE*& file,
                           std::unique_ptr<std::istream>& stream) {
     if (PyBytes_Check(filename_or_blob)) {
-        if (type == NULL) {
-            PyErr_Format(PyExc_TypeError,
-                         "Type must be specified when importing from bytes");
-            return false;
-        } else if (strcasecmp(type, "svg") != 0) {
-            PyErr_Format(
-                PyExc_TypeError,
-                "Only 'svg' type is supported when importing from bytes");
-            return false;
-        } else {
-            stream = std::make_unique<std::istringstream>(
-                std::string(PyBytes_AsString(filename_or_blob),
-                            PyBytes_Size(filename_or_blob)));
-        }
+        if (!verify_type_for_buffer(type, "importing from bytes")) return false;
+        stream = std::make_unique<std::istringstream>(
+            std::string(PyBytes_AsString(filename_or_blob),
+                        PyBytes_Size(filename_or_blob)));
     } else if (PyByteArray_Check(filename_or_blob)) {
-        if (type == NULL) {
-            PyErr_Format(
-                PyExc_TypeError,
-                "Type must be specified when importing from bytearray");
+        if (!verify_type_for_buffer(type, "importing from bytearray"))
             return false;
-        } else if (strcasecmp(type, "svg") != 0) {
-            PyErr_Format(
-                PyExc_TypeError,
-                "Only 'svg' type is supported when importing from bytearray");
-            return false;
-        } else {
-            stream = std::make_unique<std::istringstream>(
-                std::string(PyByteArray_AsString(filename_or_blob),
-                            PyByteArray_Size(filename_or_blob)));
-        }
+        stream = std::make_unique<std::istringstream>(
+            std::string(PyByteArray_AsString(filename_or_blob),
+                        PyByteArray_Size(filename_or_blob)));
     } else if (PyUnicode_Check(filename_or_blob)) {
-        if (type != NULL) {
-            PyErr_Format(PyExc_TypeError,
-                         "The type is derived from extension when exporting to "
-                         "file, it should not be specified");
+        if (!derive_type_from_filename(filename_or_blob, type, filename,
+                                       "importing"))
             return false;
-        }
-        char* tmp = utf82def_copy(PyUnicode_AsUTF8(filename_or_blob));
-        if (tmp == NULL) {
-            // Deliver the exception from PyUnicode_AsUTF8().
-            return false;
-        }
-        filename = tmp;
-        free(tmp);
 
         /* Check if the file exists and is readable */
         if (ff_access(filename.c_str(), R_OK) != 0) {
             PyErr_SetFromErrnoWithFilename(PyExc_IOError, filename.c_str());
             return false;
         }
-
-        size_t dot_pos = filename.rfind('.');
-        if (dot_pos != std::string::npos)
-            type = filename.c_str() + dot_pos + 1;
-        else
-            type = filename.c_str();
     } else {
         PyErr_Format(
             PyExc_TypeError,
@@ -8969,36 +9017,41 @@ Py_RETURN( self );
 }
 
 static const char *glyph_export_keywords[] = { "filename", "layer", "pixelsize",
-    "bitdepth", "usetransform", "usesystem", "asksystem", NULL };
+    "bitdepth", "usetransform", "usesystem", "asksystem", "type", NULL };
 
 static PyObject *PyFFGlyph_export(PyObject *self, PyObject *args,
                                   PyObject *keywds) {
-    char *filename;
-    char *locfilename = NULL;
-    char *pt;
+    std::string locfilename;
+    const char *type=NULL;
     int pixels=100, bits=8;
     int format=-1, use_system=false, ask_system=false;
-    FILE *file;
+    FILE *file = NULL;
     int layer = ((PyFF_Glyph *) self)->layer;
-    PyObject *layerobj = NULL, *obj1=NULL, *obj2=NULL;
+    PyObject *filename_or_blob=NULL, *layerobj = NULL, *obj1=NULL, *obj2=NULL;
     ExportParams ep, *epp;
     SplineChar *sc = PyFF_Glyph_GetSC((PyFF_Glyph *) self);
+    std::unique_ptr<std::ostream> stream;
     if (sc == NULL) {
 	return NULL;
     }
 
     InitExportParams(&ep);
 
-    if ( !PyArg_ParseTupleAndKeywords(args, keywds, "s|$Oiippp",
-                                      (char**)glyph_export_keywords, &filename,
+    if ( !PyArg_ParseTupleAndKeywords(args, keywds, "O|$Oiippps",
+                                      (char**)glyph_export_keywords, &filename_or_blob,
                                       &layerobj, &pixels, &bits,
                                       &ep.use_transform, &use_system,
-                                      &ask_system) ) {
+                                      &ask_system, &type) ) {
 	PyErr_Clear();
-	if ( !PyArg_ParseTuple(args,"s|OO",&filename,&obj1,&obj2) )
+	if ( !PyArg_ParseTuple(args,"O|OO",&filename_or_blob,&obj1,&obj2) ) {
+	    PyErr_Format(PyExc_TypeError, "Invalid arguments to export" );
 	    return NULL;
+	}
     }
-    locfilename = utf82def_copy(filename);
+
+    if (!prepare_output(filename_or_blob, type, locfilename, file, stream)) {
+        return NULL;
+    }
 
     if ( use_system || ask_system ) {
 	epp = ExportParamsState();
@@ -9007,13 +9060,11 @@ static PyObject *PyFFGlyph_export(PyObject *self, PyObject *args,
     } else
 	epp = &ep;
 
-    pt = strrchr(locfilename,'.');
-    if ( pt==NULL ) pt=locfilename;
-    if ( strcasecmp(pt,".xbm")==0 ) {
+    if ( strcasecmp(type,"xbm")==0 ) {
 	format=0; bits=1;
-    } else if ( strcasecmp(pt,".bmp")==0 )
+    } else if ( strcasecmp(type,"bmp")==0 )
 	format=1;
-    else if ( strcasecmp(pt,".png")==0 )
+    else if ( strcasecmp(type,"png")==0 )
 	format=2;
 
     if ( format!=-1 ) {
@@ -9021,7 +9072,6 @@ static PyObject *PyFFGlyph_export(PyObject *self, PyObject *args,
 	    if ( PyLong_Check(obj1) ) {
 		pixels = PyLong_AsLong(obj1);
 	    } else {
-		free(locfilename);
 		return NULL;
 	    }
 	}
@@ -9029,62 +9079,55 @@ static PyObject *PyFFGlyph_export(PyObject *self, PyObject *args,
 	    if ( PyLong_Check(obj2) ) {
 		bits = PyLong_AsLong(obj2);
 	    } else {
-		free(locfilename);
 		return NULL;
 	    }
 	}
-	if ( !ExportImage(locfilename,sc,layer,format,pixels,bits)) {
-	    PyErr_Format(PyExc_EnvironmentError, "Could not create image file \"%s\"", locfilename );
-	    free(locfilename);
+	if ( !ExportImage(locfilename.c_str(),sc,layer,format,pixels,bits)) {
+	    PyErr_Format(PyExc_EnvironmentError, "Could not create image file \"%s\"", locfilename.c_str() );
 return( NULL );
 	}
     } else {
-	file = fopen( locfilename,"wb");
-	if ( file==NULL ) {
-	    PyErr_SetFromErrnoWithFilename(PyExc_IOError,locfilename);
-	    free(locfilename);
-return( NULL );
-	}
-
 	if ( obj1!=NULL ) {
 	    layer = LayerArgToLayer(sc->parent, obj1);
 	    if ( layer==ly_none ) {
-		free(locfilename);
-		fclose(file);
+		if (file) fclose(file);
 		return NULL;
 	    }
 	}
 	if ( layer<0 || layer>=sc->layer_cnt ) {
 	    PyErr_Format(PyExc_ValueError, "Layer is out of range" );
-	    free(locfilename);
-	    fclose(file);
+	    if (file) fclose(file);
 return( NULL );
 	}
 
-	if ( strcasecmp(pt,".eps")==0 || strcasecmp(pt,".ps")==0 || strcasecmp(pt,".art")==0 )
+	if ( strcasecmp(type,"eps")==0 || strcasecmp(type,"ps")==0 || strcasecmp(type,"art")==0 )
 	    _ExportEPS(file,sc,layer,true);
-	else if ( strcasecmp(pt,".pdf")==0 )
+	else if ( strcasecmp(type,"pdf")==0 )
 	    _ExportPDF(file,sc,layer);
-	else if ( strcasecmp(pt,".svg")==0 )
-	    _ExportSVG(file,sc,layer,epp);
-	else if ( strcasecmp(pt,".glif")==0 )
+	else if ( strcasecmp(type,"svg")==0 )
+	    _ExportSVG(*stream,sc,layer,epp);
+	else if ( strcasecmp(type,"glif")==0 )
 	    _ExportGlif(file,sc,layer,3);
-	else if ( strcasecmp(pt,".glif2")==0 )
+	else if ( strcasecmp(type,"glif2")==0 )
 	    _ExportGlif(file,sc,layer,2);
-	else if ( strcasecmp(pt,".glif3")==0 )
+	else if ( strcasecmp(type,"glif3")==0 )
 	    _ExportGlif(file,sc,layer,3);
-	else if ( strcasecmp(pt,".plate")==0 )
+	else if ( strcasecmp(type,"plate")==0 )
 	    _ExportPlate(file,sc,layer);
 	/* else if ( strcasecmp(pt,".fig")==0 )*/
 	else {
-	    PyErr_Format(PyExc_TypeError, "Unknown extension to export: %s", pt );
-	    free( locfilename );
-	    fclose(file);
+	    PyErr_Format(PyExc_TypeError, "Unknown extension to export: %s", type );
+	    if (file) fclose(file);
 return( NULL );
 	}
-	fclose(file);
-    }
-    free( locfilename );
+	if (file)
+	    fclose(file);
+	else if ( dynamic_cast<std::ostringstream*>(stream.get()) ) {
+	    std::string svg_content = static_cast<std::ostringstream*>(stream.get())->str();
+	    PyByteArray_Resize(filename_or_blob, svg_content.size());
+	    memcpy(PyByteArray_AsString(filename_or_blob), svg_content.c_str(), svg_content.size());
+	}
+}
 Py_RETURN( self );
 }
 
