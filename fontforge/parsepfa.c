@@ -1259,8 +1259,12 @@ static void findstring(struct fontparse *fp,struct pschars *subrs,int index,char
 	    if ( bpt<end )
 		*bpt++ = val;
 	}
-	decodestr((unsigned char *) buffer,bpt-buffer);
-	bs = buffer + fp->fd->psprivate->leniv;
+	if ( fp->fd->psprivate->leniv >= 0 ) {
+	    decodestr((unsigned char *) buffer,bpt-buffer);
+	    bs = buffer + fp->fd->psprivate->leniv;
+	} else {
+	    bs = buffer;
+	}
 	if ( bpt<bs ) bs=bpt;		/* garbage */
 	subrs->lens[index] = bpt-bs;
 	subrs->keys[index] = copy(nametok);
@@ -1982,9 +1986,11 @@ return;
 static void addinfo(struct fontparse *fp,char *line,char *tok,char *binstart,int binlen,FILE *in) {
     char *pt;
 
-    decodestr((unsigned char *) binstart,binlen);
-    binstart += fp->fd->psprivate->leniv;
-    binlen -= fp->fd->psprivate->leniv;
+    if ( fp->fd->psprivate->leniv >= 0 ) {
+	decodestr((unsigned char *) binstart,binlen);
+	binstart += fp->fd->psprivate->leniv;
+	binlen -= fp->fd->psprivate->leniv;
+    }
     if ( binlen<0 ) {
 	LogError( _("Bad CharString. Does not include lenIV bytes.") );
 return;
