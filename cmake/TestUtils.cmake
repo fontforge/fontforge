@@ -16,7 +16,7 @@ and also runs each test in its own test folder.
 
 #]=======================================================================]
 
-function(add_download_target font url)
+function(add_download_target font url sha256)
   add_custom_command(
     OUTPUT
       "${CMAKE_CURRENT_BINARY_DIR}/fonts/${font}"
@@ -24,6 +24,7 @@ function(add_download_target font url)
       -D DEST:FILEPATH="${CMAKE_CURRENT_BINARY_DIR}/fonts/${font}"
       -D SOURCE:FILEPATH="${CMAKE_CURRENT_SOURCE_DIR}/fonts/${font}"
       -D URL:STRING="${url}"
+      -D SHA256:STRING="${sha256}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/scripts/DownloadIfMissing.cmake"
   )
 endfunction()

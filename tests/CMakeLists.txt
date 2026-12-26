@@ -21,8 +21,10 @@ if(MSVC)
 endif()
 
 # Downloaded files
-add_download_target("NotoSans-Regular.ttc" "https://github.com/fontforge/debugfonts/raw/master/NotoSans-Regular.ttc")
-add_download_target("MunhwaGothic-Bold" "https://github.com/fontforge/debugfonts/raw/master/MunhwaGothic-Bold")
+add_download_target("NotoSans-Regular.ttc" "https://github.com/fontforge/debugfonts/raw/master/NotoSans-Regular.ttc"
+  "0c108e3c20db21c3a0181b27b7dca2afac6a5d2db015cca29f68bbce42db505e")
+add_download_target("MunhwaGothic-Bold" "https://github.com/fontforge/debugfonts/raw/master/MunhwaGothic-Bold"
+  "9512f0de7871f777f521f1173822654c2bbb68883679eb4282a734a2cb1d39b6")
 
 add_custom_target(test_dependencies
   DEPENDS
