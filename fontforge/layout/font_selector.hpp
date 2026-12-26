@@ -29,6 +29,11 @@
 #include <map>
 #include <vector>
 
+// libxml2 headers trash u_strlen() declaration, so better not use them in
+// headers.
+struct _xmlNode;
+typedef struct _xmlNode* xmlNodePtr;
+
 #include "layout_shim.hpp"
 
 namespace ff::layout {
@@ -51,7 +56,7 @@ class RichTextFontSelector {
         const std::vector<SplineFontProperties>& properties_list = {})
         : properties_list_(properties_list) {}
 
-    std::stringstream xml_manifest() const;
+    xmlNodePtr xml_manifest() const;
 
     // Compose a sample text XML document, which contains the manifest and the
     // contents of RichTextEditor text buffer with tags normalized to proper XML
@@ -73,17 +78,11 @@ class RichTextFontSelector {
     std::vector<SplineFontProperties> properties_list_;
 };
 
-// By convention, TextBuffer::Tag name may come in the format
-// "tag_name|tag_value". This format should be dumped as <tag_name
-// value="tag_value">.
-void dump_tag(std::string& unicode_buffer, const std::string& tag_name,
-              bool opening);
-
 // Normalizes Gtk::TextBuffer dump to a proper XML, by ensuring that all the
 // tags are properly nested and not interleaved. Tags are also normalized from
 // RichTextEditor naming convention to a more human-oriented format - see
 // dump_tag().
-std::string normalize_text_buffer_dump(const std::string& dump);
+xmlNodePtr normalize_text_buffer_dump(const std::string& dump);
 
 ParsedRichText parse_xml_stream(std::istream& input);
 

@@ -73,50 +73,55 @@ static const std::map<std::string, int16_t> name_to_stretch = {
     {"semi-condensed", 4},  {"normal", 5},          {"semi-expanded", 6},
     {"expanded", 7},        {"extra-expanded", 8},  {"ultra-expanded", 9}};
 
-std::stringstream RichTextFontSelector::xml_manifest() const {
-    std::stringstream unicode_buffer;
-    unicode_buffer << "<manifest>";
+xmlNodePtr RichTextFontSelector::xml_manifest() const {
+    xmlNodePtr manifest_node = xmlNewNode(NULL, BAD_CAST "manifest");
     bool default_face_written = false;
 
     for (const auto& properties : properties_list_) {
-        unicode_buffer << "<font key=\"" << properties.full_name << "\""
-                       << (default_face_written ? "" : " default=\"true\"")
-                       << ">";
+        xmlNodePtr font_node =
+            xmlNewChild(manifest_node, NULL, BAD_CAST "font", NULL);
+
+        xmlNewProp(font_node, BAD_CAST "key",
+                   BAD_CAST properties.full_name.c_str());
+        if (!default_face_written)
+            xmlNewProp(font_node, BAD_CAST "default", BAD_CAST "true");
         default_face_written = true;
-        unicode_buffer << "<family>" << properties.family_name << "</family>";
-        unicode_buffer << "<name>" << properties.full_name << "</name>";
+
+        xmlNewChild(font_node, NULL, BAD_CAST "family",
+                    BAD_CAST properties.family_name.c_str());
+        xmlNewChild(font_node, NULL, BAD_CAST "name",
+                    BAD_CAST properties.full_name.c_str());
         if (properties.os2_weight >= 0) {
-            unicode_buffer << "<weight>"
-                           << weight_to_name(properties.os2_weight)
-                           << "</weight>";
+            xmlNewChild(font_node, NULL, BAD_CAST "weight",
+                        BAD_CAST weight_to_name(properties.os2_weight).c_str());
         }
         if (properties.os2_width >= 0) {
-            unicode_buffer << "<stretch>"
-                           << stretch_to_name(properties.os2_width)
-                           << "</stretch>";
+            xmlNewChild(font_node, NULL, BAD_CAST "stretch",
+                        BAD_CAST stretch_to_name(properties.os2_width).c_str());
         }
         if (properties.italic) {
-            unicode_buffer << "<style>italic</style>";
+            xmlNewChild(font_node, NULL, BAD_CAST "style", BAD_CAST "italic");
         }
-        unicode_buffer << "</font>";
     }
-    unicode_buffer << "</manifest>";
-    return unicode_buffer;
+    return manifest_node;
 }
 
 std::string RichTextFontSelector::compose_sample_text_xml(
     const std::string& tagged_text) const {
-    std::string manifest = xml_manifest().str();
+    xmlNodePtr manifest_node = xml_manifest();
+    xmlNodePtr normalized_xml = layout::normalize_text_buffer_dump(tagged_text);
 
-    std::string normalized_xml =
-        layout::normalize_text_buffer_dump(tagged_text);
-    std::string unicode_buffer;
+    xmlNodePtr sample_text_node = xmlNewNode(NULL, BAD_CAST "ff-sample");
+    xmlAddChild(sample_text_node, manifest_node);
+    xmlAddChild(sample_text_node, normalized_xml);
 
-    dump_tag(unicode_buffer, "ff-sample", true);
-    unicode_buffer += manifest;
-    unicode_buffer += normalized_xml;
-    dump_tag(unicode_buffer, "ff-sample", false);
-    return unicode_buffer;
+    // Serialize xmlNodePtr to a buffer
+    xmlBufferPtr buffer = xmlBufferCreate();
+    xmlNodeDump(buffer, NULL, sample_text_node, 0, 0);
+    std::string result((char*)buffer->content, buffer->use);
+    xmlBufferFree(buffer);
+
+    return result;
 }
 
 std::map<std::string, std::string> RichTextFontSelector::map_fonts(
@@ -228,40 +233,9 @@ ParsedRichText RichTextFontSelector::remap_html_tags(
 const std::string RichTextFontSelector::rich_text_mime_type =
     "application/vnd.fontforge.rich-text+xml";
 
-void dump_tag(std::string& unicode_buffer, const std::string& tag_name,
-              bool opening) {
-    std::string name, value;
-    size_t delim = tag_name.find('|');
-    if (delim != std::string::npos) {
-        name = tag_name.substr(0, delim);
-        value = tag_name.substr(delim + 1);
-    } else {
-        name = tag_name;
-    }
-
-    // Check if the closing tag is directly following the opening tag, in which
-    // case both should be dropped.
-    if (!opening && unicode_buffer.size() >= name.size() + 2 &&
-        *unicode_buffer.rbegin() == '>') {
-        size_t opening_pos = unicode_buffer.rfind('<');
-        if (unicode_buffer.find("<" + name + ">", opening_pos) == opening_pos ||
-            unicode_buffer.find("<" + name + " ", opening_pos) == opening_pos) {
-            unicode_buffer.erase(opening_pos);
-            return;
-        }
-    }
-
-    unicode_buffer.push_back('<');
-    if (!opening) {
-        unicode_buffer.push_back('/');
-    }
-    unicode_buffer += name;
-    if (opening && !value.empty()) {
-        unicode_buffer += " value=\"" + value + '\"';
-    }
-    unicode_buffer.push_back('>');
-}
-
+// By convention, TextBuffer::Tag name may come in the format
+// "tag_name|tag_value". This format should be dumped as <tag_name
+// value="tag_value">.
 xmlNodePtr dump_tag(xmlNodePtr parent, const std::string& tag_name,
                     bool opening) {
     std::string name, value;
@@ -280,7 +254,7 @@ xmlNodePtr dump_tag(xmlNodePtr parent, const std::string& tag_name,
     return node;
 }
 
-std::string normalize_text_buffer_dump(const std::string& dump) {
+xmlNodePtr normalize_text_buffer_dump(const std::string& dump) {
     std::string text, tag;
     std::istringstream input(dump);
     std::string unicode_buffer;
@@ -341,17 +315,7 @@ std::string normalize_text_buffer_dump(const std::string& dump) {
     // Push back whatever text has left.
     xmlAddChild(current_node, xmlNewText(BAD_CAST text.c_str()));
 
-    // Dump the remaining closing tags, if any. This is not an error.
-    while (!open_tags.empty()) {
-        open_tags.pop();
-    }
-
-    xmlBufferPtr buf = xmlBufferCreate();
-    int bytes_written = xmlNodeDump(buf, NULL, body_node, 0, 1);
-    unicode_buffer = std::string((const char*)buf->content, bytes_written);
-    xmlBufferFree(buf);
-
-    return unicode_buffer;
+    return body_node;
 }
 
 static bool tags_match(const std::string& opening_tag,

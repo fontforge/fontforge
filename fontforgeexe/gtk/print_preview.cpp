@@ -399,10 +399,10 @@ guint8* PrintPreviewWidget::ff_xml_serialize(
         font_selector_.compose_sample_text_xml(tagged_text);
 
     length = sample_text_xml.size();
-    char* utf8_buffer = new char[length + 1];
-    std::strcpy(utf8_buffer, sample_text_xml.c_str());
+    guint8* utf8_buffer = (guint8*)g_malloc(length);
+    memcpy(utf8_buffer, sample_text_xml.data(), length);
 
-    return (guint8*)utf8_buffer;
+    return utf8_buffer;
 }
 
 bool PrintPreviewWidget::ff_xml_deserialize(
@@ -728,10 +728,11 @@ void PrintPreviewWidget::activate_cairo_printer(
     } else if (radio_sample_text_->get_active()) {
         gsize length = 0;
         Glib::RefPtr<Gtk::TextBuffer> buffer = sample_text_->get_buffer();
-        char* out_buffer = (char*)buffer->serialize(
+        guint8* out_buffer = buffer->serialize(
             buffer, layout::RichTextFontSelector::rich_text_mime_type,
             buffer->begin(), buffer->end(), length);
-        persistent.sample_text = out_buffer;
+        persistent.sample_text = std::string((char*)out_buffer, length);
+        g_free(out_buffer);
 
         Glib::ustring entry_text = script_lang_combo_->get_entry()->get_text();
         auto [script, lang] = extract_script_lang_tags(entry_text);

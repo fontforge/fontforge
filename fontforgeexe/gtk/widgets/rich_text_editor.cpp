@@ -535,7 +535,7 @@ void RichTextEditor::on_save_buffer_to_xml() {
         Glib::RefPtr<Gtk::TextBuffer> buffer = text_view_.get_buffer();
 
         gsize length = 0;
-        char* serialized = (char*)buffer->serialize(
+        guint8* serialized = buffer->serialize(
             buffer, layout::RichTextFontSelector::rich_text_mime_type,
             buffer->begin(), buffer->end(), length);
 
@@ -545,7 +545,7 @@ void RichTextEditor::on_save_buffer_to_xml() {
                 file.write(reinterpret_cast<const char*>(serialized), length);
                 file.close();
             }
-            delete[] serialized;
+            g_free(serialized);
         }
     }
 }
