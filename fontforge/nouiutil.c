@@ -98,7 +98,7 @@ return( -1 );
 
 static char *NOUI_ask_string(const char *title, const char *def,
 	const char *question,...) {
-return( (char *) def );
+return def != NULL ? copy(def) : NULL;
 }
 
 static char *NOUI_open_file(const char *title, const char *defaultfile,
