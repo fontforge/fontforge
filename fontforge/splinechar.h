@@ -80,6 +80,7 @@ typedef struct ipoint {
 enum spreadMethod { sm_pad, sm_reflect, sm_repeat };
 
 #define COLOR_INHERITED 0xfffffffe
+#define COLOR_NONE 0xffffffff	/* In an Entity: do not fill or stroke */
 
 struct grad_stops {
     real offset;

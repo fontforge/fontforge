@@ -1872,8 +1872,10 @@ return( cur );
 struct svg_state {
     double linewidth;
     double miterlimit;
-    int dofill, dostroke;
-    int nofill;			/* fill="none", not just unspecified */
+    int dofill;			/* There is a fill color. It is not set if "fill" is */
+				/*  unspecified, but the shape is still filled then */
+    int nofill;			/* fill="none", do not fill. Never set with dofill */
+    int dostroke;
     uint32_t fillcol, strokecol;
     float fillopacity, strokeopacity;
     int isvisible;
@@ -2480,7 +2482,7 @@ return( NULL );
     ent->u.image.transform[3] = height/base->height;
     ent->u.image.transform[4] = x;
     ent->u.image.transform[5] = y;
-    ent->u.image.col = 0xffffffff;
+    ent->u.image.col = COLOR_NONE;
 return( ent );
 }
 
@@ -2493,8 +2495,8 @@ static Entity *EntityCreate(SplinePointList *head,struct svg_state *state) {
     ent->u.splines.stroke_width = state->linewidth;
     ent->u.splines.miterlimit = state->miterlimit;
     ent->u.splines.fill.col = state->dofill ? state->fillcol :
-	    state->dostroke || state->nofill ? 0xffffffff : COLOR_INHERITED;
-    ent->u.splines.stroke.col = state->dostroke ? state->strokecol : 0xffffffff;
+	    state->dostroke || state->nofill ? COLOR_NONE : COLOR_INHERITED;
+    ent->u.splines.stroke.col = state->dostroke ? state->strokecol : COLOR_NONE;
     ent->u.splines.fill.opacity = state->fillopacity;
     ent->u.splines.stroke.opacity = state->strokeopacity;
     memcpy(ent->u.splines.transform,state->transform,6*sizeof(real));
@@ -2910,8 +2912,9 @@ static Entity *EntitiesFinishFills(Entity *ents) {
     SplineSet *ss;
 
     while ( (ent = *prev)!=NULL ) {
-	if ( ent->type==et_splines && ent->u.splines.stroke.col==0xffffffff ) {
-	    if ( ent->u.splines.fill.col==0xffffffff ) {
+	if ( ent->type==et_splines && ent->u.splines.stroke.col==COLOR_NONE ) {
+	    if ( ent->u.splines.fill.col==COLOR_NONE ) {
+		LogError(_("Ignoring a shape with neither a fill nor a stroke."));
 		*prev = ent->next;
 		SplinePointListsFree(ent->u.splines.splines);
 		SplinePointListsFree(ent->clippath);
