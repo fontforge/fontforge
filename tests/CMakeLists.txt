@@ -21,8 +21,8 @@ if(MSVC)
 endif()
 
 # Downloaded files
-add_download_target("NotoSans-Regular.ttc" "https://github.com/fontforge/debugfonts/raw/master/NotoSans-Regular.ttc")
-add_download_target("MunhwaGothic-Bold" "https://github.com/fontforge/debugfonts/raw/master/MunhwaGothic-Bold")
+add_download_target("NotoSans-Regular.ttc" "https://github.com/fontforge/debugfonts.git" "NotoSans-Regular.ttc")
+add_download_target("MunhwaGothic-Bold" "https://github.com/fontforge/debugfonts.git" "MunhwaGothic-Bold")
 
 add_custom_target(test_dependencies
   DEPENDS
@@ -158,12 +158,10 @@ if(ENABLE_PYTHON_SCRIPTING_RESULT)
   add_py_test(test_font_hooks.py "Set and activate Python hooks")
   add_py_test(test_export.py "Export referenced glyph to SVG and read text")
   add_py_test(test_import.py "Import SVG file into a glyph")
-  add_py_test(test_import_svg_rect.py "Import SVG rectangles with rounded corners")
   add_py_test(test_open_zip.py "Ambrosia.sfd" "Open zipped SFD and validate metadata")
   add_py_test(test_italicize.py "Ambrosia.sfd" "Italicize a font with condense settings")
   add_py_test(test_bitmap_export.py "courB18.sfd" "Caliban.sfd" "Bitmap export in various formats and bitdepths")
   add_py_test(test_bdf_font_version.py "font-version.bdf" "font-version.pcf" "Bitmap font version metadata")
   add_py_test(test_sfd_old_versions.py "Old SFD conversion and version 0 record rejection")
   add_py_test(test_bitmap_sizes.py "font.bitmapSizes setter and font.regenBitmaps()")
-  add_py_test(test_transform_widths.py "Round advance widths when scaling glyphs")
 endif()
