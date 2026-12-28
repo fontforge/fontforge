@@ -84,7 +84,7 @@ class RichTextFontSelector {
 // dump_tag().
 xmlNodePtr normalize_text_buffer_dump(const std::string& dump);
 
-ParsedRichText parse_xml_stream(std::istream& input);
+ParsedRichText parse_xml_stream(const std::string& input);
 
 ParsedTag parse_tag(const std::string& complete_tag);
 

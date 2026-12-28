@@ -411,9 +411,8 @@ bool PrintPreviewWidget::ff_xml_deserialize(
     gsize length, bool /*create_tags*/) {
     if (data == nullptr || length == 0) return true;
 
-    std::istrstream istream(reinterpret_cast<const char*>(data),
-                            static_cast<std::streamsize>(length));
-    layout::ParsedRichText parsed = layout::parse_xml_stream(istream);
+    std::string xml_string(reinterpret_cast<const char*>(data), length);
+    layout::ParsedRichText parsed = layout::parse_xml_stream(xml_string);
     std::vector<SplineFontProperties> imported_fonts =
         layout::parse_manifest(parsed);
 
@@ -443,9 +442,8 @@ bool PrintPreviewWidget::ff_html_deserialize(
     if (data[length - 1] == '\0') length -= 1;
 
     std::string html((const char*)data, length);
-    std::istringstream html_stream(html);
     layout::ParsedRichText parsed =
-        layout::collapse_html_spaces(layout::parse_xml_stream(html_stream));
+        layout::collapse_html_spaces(layout::parse_xml_stream(html));
     layout::ParsedRichText remapped = font_selector_.remap_html_tags(parsed);
 
     sample_text_->load_buffer(content_buffer, iter, remapped);

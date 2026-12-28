@@ -713,8 +713,7 @@ void SampleTextPrinter::calculate_layout(
 
     setup_context(cr);
 
-    std::istringstream stream(sample_text);
-    ParsedRichText parsed_text = parse_xml_stream(stream);
+    ParsedRichText parsed_text = parse_xml_stream(sample_text);
 
     // Buffer of text blocks for a single line of output
     RichTextLineBuffer line_buffer;

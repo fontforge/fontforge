@@ -318,82 +318,77 @@ xmlNodePtr normalize_text_buffer_dump(const std::string& dump) {
     return body_node;
 }
 
-static bool tags_match(const std::string& opening_tag,
-                       const std::string& closing_tag) {
-    // Compare the opening tag without the attributes (which may be present
-    // after the space delimiter or not present at all).
-    size_t space_in_opening_tag = opening_tag.find(' ');
-    // Compare with the closing tag without its leading slash character.
-    return opening_tag.compare(0, space_in_opening_tag, closing_tag, 1,
-                               std::string::npos) == 0;
-}
+static ParsedRichText build_text_from_xml(xmlNodePtr body_node) {
+    xmlNode* cur = body_node;
+    std::vector<std::string> tag_stack;
+    ParsedRichText parsed_text;
 
-static std::string unescape_xml(const std::string& text_in) {
-    std::string text_out;
-    text_out = std::regex_replace(text_in, std::regex("&lt;"), "<");
-    text_out = std::regex_replace(text_out, std::regex("&quot;"), "\"");
-    text_out = std::regex_replace(text_out, std::regex("&apos;"), "\'");
-    text_out = std::regex_replace(text_out, std::regex("&gt;"), ">");
-    text_out = std::regex_replace(text_out, std::regex("&amp;"), "&");
-    return text_out;
-}
-
-ParsedRichText parse_xml_stream(std::istream& input) {
-    std::string text, tag;
-    // Array of text blocks as follows: (text block, list of tags applied on
-    // that block)
-    ParsedRichText parsed_input;
-    std::vector<std::string> current_tags;
-
-    while (std::getline(input, text, '<') && std::getline(input, tag, '>')) {
-        if (!text.empty()) {
-            std::string unescaped_text = unescape_xml(text);
-            parsed_input.emplace_back(current_tags, unescaped_text);
-        }
-        if (tag.size() > 0 && tag.front() == '/') {
-            if (!current_tags.empty() &&
-                tags_match(tag, current_tags.back()) == 0) {
-                current_tags.pop_back();
-            } else {
-                std::cerr << "Rich text XML parser failed at tag \"" << tag
-                          << "\", position " << input.tellg() << std::endl;
-                break;
+    // Traverse the XML tree in depth-first order
+    while (cur != NULL) {
+        if (cur->type == XML_TEXT_NODE) {
+            std::string text((const char*)cur->content);
+            if (!text.empty()) {
+                parsed_text.emplace_back(tag_stack, text);
             }
-        } else if (tag.size() > 0 && tag.back() == '/') {
-            // Self-closing tag, like <meta/>. We can ignore it, since it
-            // doesn't affect the style of any text.
+        } else if (cur->type == XML_ELEMENT_NODE) {
+            if (cur->children != NULL) {
+                tag_stack.emplace_back((const char*)cur->name);
+                xmlChar* value = xmlGetProp(cur, BAD_CAST "value");
+                if (value != NULL) {
+                    tag_stack.back() += "|";
+                    tag_stack.back() += (const char*)value;
+                    xmlFree(value);
+                }
+                cur = cur->children;
+                continue;
+            }
+        }
+
+        if (cur->next != NULL) {
+            cur = cur->next;
         } else {
-            current_tags.push_back(tag);
+            while (cur != NULL && cur != body_node) {
+                cur = cur->parent;
+                tag_stack.pop_back();
+                if (cur != body_node && cur->next != NULL) {
+                    cur = cur->next;
+                    break;
+                }
+            }
+            if (cur == body_node) {
+                cur = NULL;
+            }
         }
     }
+    return parsed_text;
+}
 
-    // Generally valid XML doesn't have trailing text after all tags have been
-    // closed. Push back whatever we have read, just in case.
-    if (!text.empty()) {
-        parsed_input.emplace_back(current_tags, text);
+ParsedRichText parse_xml_stream(const std::string& sample_text_xml) {
+    xmlDocPtr doc = xmlReadDoc(BAD_CAST sample_text_xml.c_str(), NULL, NULL, 0);
+    xmlNodePtr root = xmlDocGetRootElement(doc);
+
+    if (doc == NULL || root == NULL) {
+        const xmlError* err = xmlGetLastError();
+        if (err != NULL) {
+            std::cerr << "Parse error at line " << err->line << ", col "
+                      << err->int2 << ": " << err->message << std::endl;
+        } else {
+            std::cerr << "Unknown XML parsing error." << std::endl;
+        }
+        xmlFreeDoc(doc);
+        return {};
     }
 
-    return parsed_input;
+    return build_text_from_xml(root);
 }
 
 ParsedTag parse_tag(const std::string& complete_tag) {
-    // Attempt to match tag name and "value" attribute
-    // The string below is equivalent to ^(.+?)\s+value=\"(.+?)\"
-    std::regex re(R"-(^(.+?)\s+value=\"(.+?)\")-");
-    std::smatch tag_value_match;
-    if (std::regex_match(complete_tag, tag_value_match, re) &&
-        (tag_value_match.size() == 3)) {
-        // tag_value_match[0] holds the complete match, ignore it. We need just
-        // the capturing groups.
-        return {tag_value_match[1], tag_value_match[2]};
+    size_t delim = complete_tag.find('|');
+    if (delim != std::string::npos) {
+        return {complete_tag.substr(0, delim), complete_tag.substr(delim + 1)};
+    } else {
+        return {complete_tag, "set"};
     }
-
-    // Return tag name only, with "set" as value by convention.
-    auto space_it =
-        std::find_if(complete_tag.begin(), complete_tag.end(),
-                     [](unsigned char c) { return std::isspace(c); });
-    std::string tag_name(complete_tag.begin(), space_it);
-    return {tag_name, "set"};
 }
 
 std::vector<SplineFontProperties> parse_manifest(const ParsedRichText& parsed) {
