@@ -1526,6 +1526,7 @@ extern void MMSetFree(MMSet *mm);
 extern void SFRemoveUndoes(SplineFont *sf,uint8_t *selected,EncMap *map);
 extern void SplineRefigure(Spline *spline);
 extern void SPLCategorizePoints(SplinePointList *spl);
+extern int _SplinePointCategorize(SplinePoint *sp, int flags);
 extern int _SPLCategorizePoints(SplinePointList *spl, int flags);
 extern SplinePointList *SplinePointListCopy(const SplinePointList *base);
 /* The order of the enum elements below doesn't make much sense, but it's done*/

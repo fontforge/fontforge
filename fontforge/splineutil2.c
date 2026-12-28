@@ -753,21 +753,14 @@ static FitPoint *SplinesFigureFPsBetween(SplinePoint *from, SplinePoint *to,
 return( fp );
 }
 
-static void SplinePointReCategorize(SplinePoint *sp,int oldpt) {
-    SplinePointCategorize(sp);
-    if ( sp->pointtype!=oldpt ) {
-	if ( sp->pointtype==pt_curve && oldpt==pt_hvcurve &&
-		((sp->nextcp.x == sp->me.x && sp->nextcp.y != sp->me.y ) ||
-		 (sp->nextcp.y == sp->me.y && sp->nextcp.x != sp->me.x )))
-	    sp->pointtype = pt_hvcurve;
-    }
-}
+/* Simplify recategorizes the points it touched by geometry, giving each */
+/*  one its best type: HV included, even for a former plain curve point. */
+#define SIMPLIFY_PCONVERT_FLAGS (pconvert_flag_all|pconvert_flag_by_geom|pconvert_flag_hvcurve)
 
 void SplinesRemoveBetween(SplineChar *sc, SplinePoint *from, SplinePoint *to,int type) {
     int tot;
     FitPoint *fp;
     SplinePoint *np, oldfrom;
-    int oldfpt = from->pointtype, oldtpt = to->pointtype;
     Spline *sp;
     int order2 = from->next->order2;
 
@@ -792,8 +785,8 @@ void SplinesRemoveBetween(SplineChar *sc, SplinePoint *from, SplinePoint *to,int
     
     free(fp);
 
-    SplinePointReCategorize(from,oldfpt);
-    SplinePointReCategorize(to,oldtpt);
+    _SplinePointCategorize(from,SIMPLIFY_PCONVERT_FLAGS);
+    _SplinePointCategorize(to,SIMPLIFY_PCONVERT_FLAGS);
 }
 
 static void RemoveZeroLengthSplines(SplineSet *spl, int onlyselected, bigreal bound) {
@@ -1331,8 +1324,8 @@ return( false );
 	    SplinePointMDFree(sc,sp);
 	}
 	if ( !SplineIsLinearMake(from->next) ) {
-	    SplinePointCategorize(from);
-	    SplinePointCategorize(to);
+	    _SplinePointCategorize(from,SIMPLIFY_PCONVERT_FLAGS);
+	    _SplinePointCategorize(to,SIMPLIFY_PCONVERT_FLAGS);
 	}
     } else {
 	SplineFree(from->next);
@@ -2111,7 +2104,7 @@ SplineSet *SplineCharSimplify(SplineChar *sc,SplineSet *head,
 	}
     }
     SplineSetsRemoveAnnoyingExtrema(head,.3);
-    SPLCategorizePoints(head);
+    _SPLCategorizePoints(head,SIMPLIFY_PCONVERT_FLAGS);
     /* printf( "nocnt=%d totcnt=%d curdif=%d incr=%d\n", nocnt_cnt, totcnt_cnt, curdiff_cnt, incr_cnt ); */ /* Debug!!! */
 return( head );
 }
