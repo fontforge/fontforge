@@ -993,8 +993,8 @@ static Entity *EntityCreate(SplinePointList *head,int linecap,int linejoin,
     ent->u.splines.join = linejoin;
     ent->u.splines.stroke_width = linewidth;
     ent->u.splines.miterlimit = miterlimit;
-    ent->u.splines.fill.col = 0xffffffff;
-    ent->u.splines.stroke.col = 0xffffffff;
+    ent->u.splines.fill.col = COLOR_NONE;
+    ent->u.splines.stroke.col = COLOR_NONE;
     ent->u.splines.fill.opacity = 1.0;
     ent->u.splines.stroke.opacity = 1.0;
     ent->clippath = SplinePointListCopy(clippath);
@@ -3050,7 +3050,7 @@ static void EntityCharCorrectDir(EntityChar *ec) {
 
     for ( ent=ec->splines; ent!=NULL; ent = ent->next ) {
 	/* ignore splines which are only stoked, but not filled */
-	if ( ent->type == et_splines && ent->u.splines.fill.col!=0xffffffff ) {
+	if ( ent->type == et_splines && ent->u.splines.fill.col!=COLOR_NONE ) {
 	    /* Correct the direction of each stroke or fill with respect to */
 	    /*  the splines in it */
 	    SplineSetsCorrect(ent->u.splines.splines,&changed);
@@ -3068,8 +3068,8 @@ static void EntityCharCorrectDir(EntityChar *ec) {
 void EntityDefaultStrokeFill(Entity *ent) {
     while ( ent!=NULL ) {
 	if ( ent->type == et_splines &&
-		ent->u.splines.stroke.col==0xffffffff &&
-		ent->u.splines.fill.col==0xffffffff ) {
+		ent->u.splines.stroke.col==COLOR_NONE &&
+		ent->u.splines.fill.col==COLOR_NONE ) {
 	    SplineSet *spl;
 	    int all=1;
 	    for ( spl=ent->u.splines.splines; spl!=NULL; spl=spl->next )
@@ -3119,8 +3119,8 @@ SplinePointList *SplinesFromEntityChar(EntityChar *ec, ImportParams *ip,
 		for ( last = ent->u.splines.splines; last->next!=NULL; last=last->next );
 	    ent->u.splines.splines = NULL;
 	} else if ( ent->type == et_splines ) {
-	    if ( ent->u.splines.stroke.col!=0xffffffff &&
-		    (ent->u.splines.fill.col==0xffffffff || ent->u.splines.stroke_width!=0)) {
+	    if ( ent->u.splines.stroke.col!=COLOR_NONE &&
+		    (ent->u.splines.fill.col==COLOR_NONE || ent->u.splines.stroke_width!=0)) {
 		/* What does a stroke width of 0 mean? PS Says minimal width line */
 		/* How do we implement that? Special case: If filled and stroked 0, then */
 		/*  ignore the stroke. This idiom is used by MetaPost sometimes and means */
@@ -3164,7 +3164,7 @@ SplinePointList *SplinesFromEntityChar(EntityChar *ec, ImportParams *ip,
 		}
 	    }
 	    /* If they have neither a stroke nor a fill, pretend they said fill */
-	    if ( ent->u.splines.fill.col==0xffffffff && ent->u.splines.stroke.col!=0xffffffff )
+	    if ( ent->u.splines.fill.col==COLOR_NONE && ent->u.splines.stroke.col!=COLOR_NONE )
 		SplinePointListsFree(ent->u.splines.splines);
 	    else if ( ip->erasers && ent->u.splines.fill.col==0xffffff ) {
 		head = EraseStroke(ec->sc,head,ent->u.splines.splines);
