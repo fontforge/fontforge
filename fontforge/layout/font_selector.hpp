@@ -84,11 +84,11 @@ class RichTextFontSelector {
 // dump_tag().
 xmlNodePtr normalize_text_buffer_dump(const std::string& dump);
 
-ParsedRichText parse_xml_stream(const std::string& input);
+ParsedRichText parse_xml_stream(const std::string& input,
+                                xmlNodePtr* manifest_node = nullptr);
 
-ParsedTag parse_tag(const std::string& complete_tag);
-
-std::vector<SplineFontProperties> parse_manifest(const ParsedRichText& parsed);
+// NOTE: This function releases the manifest_node.
+std::vector<SplineFontProperties> parse_manifest(xmlNodePtr manifest_node);
 
 ParsedRichText remap_font_names(
     const ParsedRichText& parsed,

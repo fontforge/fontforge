@@ -363,8 +363,12 @@ static ParsedRichText build_text_from_xml(xmlNodePtr body_node) {
     return parsed_text;
 }
 
-ParsedRichText parse_xml_stream(const std::string& sample_text_xml) {
-    xmlDocPtr doc = xmlReadDoc(BAD_CAST sample_text_xml.c_str(), NULL, NULL, 0);
+ParsedRichText parse_xml_stream(const std::string& sample_text_xml,
+                                xmlNodePtr* manifest_node) {
+    // We need XML_PARSE_NODICT option to let manifest_node outlive the document
+    // tree and be freed later.
+    xmlDocPtr doc = xmlReadDoc(BAD_CAST sample_text_xml.c_str(), NULL, NULL,
+                               XML_PARSE_NODICT);
     xmlNodePtr root = xmlDocGetRootElement(doc);
 
     if (doc == NULL || root == NULL) {
@@ -379,73 +383,86 @@ ParsedRichText parse_xml_stream(const std::string& sample_text_xml) {
         return {};
     }
 
-    return build_text_from_xml(root);
-}
-
-ParsedTag parse_tag(const std::string& complete_tag) {
-    size_t delim = complete_tag.find('|');
-    if (delim != std::string::npos) {
-        return {complete_tag.substr(0, delim), complete_tag.substr(delim + 1)};
-    } else {
-        return {complete_tag, "set"};
+    if (manifest_node) {
+        if (xmlStrcmp(root->name, BAD_CAST "ff-sample") != 0) {
+            std::cerr << "Invalid XML root element: expected 'ff-sample', got '"
+                      << root->name << "'" << std::endl;
+            xmlFreeDoc(doc);
+            return {};
+        }
+        if (root->children == NULL ||
+            xmlStrcmp(root->children->name, BAD_CAST "manifest") != 0) {
+            std::cerr << "Invalid manifest: expected 'manifest' as a first "
+                         "child of 'ff-sample', got '"
+                      << (root->children ? (char*)root->children->name : "NULL")
+                      << "'" << std::endl;
+            xmlFreeDoc(doc);
+            return {};
+        }
+        *manifest_node = root->children;
+        // Keep the manifest node for further parsing, after the document is
+        // freed.
+        xmlUnlinkNode(*manifest_node);
+        xmlSetTreeDoc(*manifest_node, NULL);
     }
+
+    auto parsed_text = build_text_from_xml(root);
+    xmlFreeDoc(doc);
+    return parsed_text;
 }
 
-std::vector<SplineFontProperties> parse_manifest(const ParsedRichText& parsed) {
-    std::map<std::string, SplineFontProperties> font_map;
-    // Extract font name using pattern <font key="font_name">, without angular
-    // brackets.
-    static const std::regex font_key_regex(R"-(font\s+key="([^"]+)")-");
-    std::string default_font_key;
+std::vector<SplineFontProperties> parse_manifest(xmlNodePtr manifest_node) {
+    std::vector<SplineFontProperties> properties_list;
 
-    for (const auto& [tags, text] : parsed) {
-        if (tags.size() >= 4 && tags[0].first == "ff-sample" &&
-            tags[1].first == "manifest" && tags[2].first == "font ") {
-            std::smatch match;
-            if (std::regex_search(tags[2].first, match, font_key_regex) &&
-                match.size() == 2) {
-                std::string font_key = match[1];
-                SplineFontProperties& current_font_properties =
-                    font_map[font_key];
+    for (xmlNodePtr font_node = manifest_node->children; font_node;
+         font_node = font_node->next) {
+        if (font_node->type != XML_ELEMENT_NODE ||
+            !xmlStrEqual(font_node->name, BAD_CAST "font")) {
+            continue;
+        }
 
-                if (tags[2].first.find("default=\"true\"") !=
-                    std::string::npos) {
-                    default_font_key = font_key;
+        xmlChar* default_attr = xmlGetProp(font_node, BAD_CAST "default");
+        bool default_font = false;
+        if (default_attr && xmlStrcmp(default_attr, BAD_CAST "true") == 0) {
+            default_font = true;
+        }
+        xmlFree(default_attr);
+
+        SplineFontProperties properties;
+        for (xmlNodePtr child = font_node->children; child;
+             child = child->next) {
+            if (child->type != XML_ELEMENT_NODE) {
+                continue;
+            }
+            std::string tag_name((const char*)child->name);
+            std::string tag_value((const char*)xmlNodeGetContent(child));
+            if (tag_name == "family") {
+                properties.family_name = tag_value;
+            } else if (tag_name == "name") {
+                properties.full_name = tag_value;
+            } else if (tag_name == "weight") {
+                auto it = name_to_weight.find(tag_value);
+                if (it != name_to_weight.end()) {
+                    properties.os2_weight = it->second;
                 }
-
-                const std::string& style_tag = tags[3].first;
-                if (style_tag == "family") {
-                    current_font_properties.family_name = text;
-                } else if (style_tag == "name") {
-                    current_font_properties.full_name = text;
-                } else if (style_tag == "weight") {
-                    auto it = name_to_weight.find(text);
-                    if (it != name_to_weight.end()) {
-                        current_font_properties.os2_weight = it->second;
-                    }
-                } else if (style_tag == "stretch") {
-                    auto it = name_to_stretch.find(text);
-                    if (it != name_to_stretch.end()) {
-                        current_font_properties.os2_width = it->second;
-                    }
-                } else if (style_tag == "style") {
-                    current_font_properties.italic = (text == "italic");
+            } else if (tag_name == "stretch") {
+                auto it = name_to_stretch.find(tag_value);
+                if (it != name_to_stretch.end()) {
+                    properties.os2_width = it->second;
                 }
+            } else if (tag_name == "style" && tag_value == "italic") {
+                properties.italic = true;
             }
         }
-    }
 
-    std::vector<SplineFontProperties> font_list;
-    // If a default font was specified, move it to the front of the list.
-    if (!default_font_key.empty()) {
-        font_list.push_back(font_map[default_font_key]);
-        font_map.erase(default_font_key);
+        if (default_font)
+            properties_list.insert(properties_list.begin(), properties);
+        else
+            properties_list.push_back(properties);
     }
-    for (const auto& [key, properties] : font_map) {
-        font_list.push_back(properties);
-    }
+    xmlFreeNode(manifest_node);
 
-    return font_list;
+    return properties_list;
 }
 
 ParsedRichText remap_font_names(
@@ -454,7 +471,7 @@ ParsedRichText remap_font_names(
     ParsedRichText remapped = parsed;
     for (auto& [tags, text] : remapped) {
         for (ParsedTag& tag : tags) {
-            if (tag.first == "font ") {
+            if (tag.first == "font") {
                 // Remap the font name in the tag, if a mapping exists.
                 auto it = font_name_mapping.find(tag.second);
                 if (it != font_name_mapping.end()) {

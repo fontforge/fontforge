@@ -412,9 +412,11 @@ bool PrintPreviewWidget::ff_xml_deserialize(
     if (data == nullptr || length == 0) return true;
 
     std::string xml_string(reinterpret_cast<const char*>(data), length);
-    layout::ParsedRichText parsed = layout::parse_xml_stream(xml_string);
+    xmlNodePtr manifest_node = nullptr;
+    layout::ParsedRichText parsed =
+        layout::parse_xml_stream(xml_string, &manifest_node);
     std::vector<SplineFontProperties> imported_fonts =
-        layout::parse_manifest(parsed);
+        layout::parse_manifest(manifest_node);
 
     std::map<std::string, std::string> mapped_fonts =
         font_selector_.map_fonts(imported_fonts);
