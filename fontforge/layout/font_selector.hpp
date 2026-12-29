@@ -45,10 +45,10 @@ static const char TAG_START = 0x1E;
 static const char TAG_END = 0x1F;
 
 // A sequence of text segments with associated tags.
-using ParsedRichText = std::vector<
-    std::pair<std::vector<std::string> /*tags*/, std::string /*text*/>>;
 using ParsedTag =
     std::pair<std::string /*tag name*/, std::string /*tag value*/>;
+using ParsedRichText =
+    std::vector<std::pair<std::vector<ParsedTag>, std::string /*text*/>>;
 
 class RichTextFontSelector {
  public:

@@ -426,7 +426,8 @@ bool PrintPreviewWidget::ff_xml_deserialize(
     remapped.erase(std::remove_if(remapped.begin(), remapped.end(),
                                   [](const auto& segment) {
                                       return segment.first.size() >= 2 &&
-                                             segment.first[1] == "manifest";
+                                             segment.first[1].first ==
+                                                 "manifest";
                                   }),
                    remapped.end());
 

@@ -719,13 +719,9 @@ void SampleTextPrinter::calculate_layout(
     RichTextLineBuffer line_buffer;
     double line_buffer_width = 0;
 
-    for (const auto& [current_tags, raw_text] : parsed_text) {
-        if (current_tags.size() >= 2 && current_tags[1] == "manifest") continue;
-
-        std::vector<ParsedTag> parsed_tags;
-        for (const std::string& tag : current_tags) {
-            parsed_tags.emplace_back(parse_tag(tag));
-        }
+    for (const auto& [parsed_tags, raw_text] : parsed_text) {
+        if (parsed_tags.size() >= 2 && parsed_tags[1].first == "manifest")
+            continue;
 
         // We expect the font names to be already resolved by font selector and
         // available.

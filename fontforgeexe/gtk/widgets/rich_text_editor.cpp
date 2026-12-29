@@ -115,7 +115,7 @@ void RichTextEditor::load_buffer(const Glib::RefPtr<Gtk::TextBuffer>& buffer,
     auto cursor_mark = buffer->create_mark(insert_it, false);
     auto tag_table = buffer->get_tag_table();
 
-    for (const auto& [raw_tags, text] : parsed_text) {
+    for (const auto& [parsed_tags, text] : parsed_text) {
         if (text.empty()) {
             continue;
         }
@@ -129,15 +129,16 @@ void RichTextEditor::load_buffer(const Glib::RefPtr<Gtk::TextBuffer>& buffer,
         buffer->remove_all_tags(start_mark->get_iter(),
                                 cursor_mark->get_iter());
 
-        for (const std::string& tag_name : raw_tags) {
-            if (tag_name == "ff-sample") {
+        for (const layout::ParsedTag& tag : parsed_tags) {
+            if (tag.first == "ff-sample") {
                 continue;
             }
 
-            auto tag = tag_table ? tag_table->lookup(tag_name)
-                                 : Glib::RefPtr<Gtk::TextTag>();
-            if (tag) {
-                buffer->apply_tag(tag, start_mark->get_iter(),
+            auto text_tag =
+                tag_table ? tag_table->lookup(tag.first + "|" + tag.second)
+                          : Glib::RefPtr<Gtk::TextTag>();
+            if (text_tag) {
+                buffer->apply_tag(text_tag, start_mark->get_iter(),
                                   cursor_mark->get_iter());
             }
         }

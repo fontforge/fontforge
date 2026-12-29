@@ -192,22 +192,22 @@ ParsedRichText RichTextFontSelector::remap_html_tags(
     ParsedRichText remapped;
     for (const auto& [tags, text] : parsed) {
         // Skip the <head> section, which contains styles and no actual text.
-        if (std::any_of(tags.begin(), tags.end(), [](const std::string& tag) {
-                return tag == "head" || tag.substr(0, 5) == "head ";
+        if (std::any_of(tags.begin(), tags.end(), [](const ParsedTag& tag) {
+                return tag.first == "head";
             })) {
             continue;
         }
 
         SplineFontProperties props;
         std::string point_size;
-        for (const std::string& tag : tags) {
-            if (tag == "b")
+        for (const ParsedTag& tag : tags) {
+            if (tag.first == "b")
                 props.os2_weight = *available_weights.rbegin();
-            else if (tag == "i")
+            else if (tag.first == "i")
                 props.italic = true;
 
             std::smatch match;
-            if (std::regex_search(tag, match, font_size_regex)) {
+            if (std::regex_search(tag.first, match, font_size_regex)) {
                 point_size = match[1];
             }
         }
@@ -220,10 +220,10 @@ ParsedRichText RichTextFontSelector::remap_html_tags(
                              [&props](const auto& a, const auto& b) {
                                  return props.distance(a) < props.distance(b);
                              });
-        std::vector<std::string> remapped_tags = {"font|" +
-                                                  closest_face->full_name};
+        std::vector<ParsedTag> remapped_tags = {
+            {"font", closest_face->full_name}};
         if (!point_size.empty()) {
-            remapped_tags.push_back("size|" + point_size);
+            remapped_tags.emplace_back("size", point_size);
         }
         remapped.emplace_back(remapped_tags, text);
     }
@@ -320,7 +320,7 @@ xmlNodePtr normalize_text_buffer_dump(const std::string& dump) {
 
 static ParsedRichText build_text_from_xml(xmlNodePtr body_node) {
     xmlNode* cur = body_node;
-    std::vector<std::string> tag_stack;
+    std::vector<ParsedTag> tag_stack;
     ParsedRichText parsed_text;
 
     // Traverse the XML tree in depth-first order
@@ -332,13 +332,13 @@ static ParsedRichText build_text_from_xml(xmlNodePtr body_node) {
             }
         } else if (cur->type == XML_ELEMENT_NODE) {
             if (cur->children != NULL) {
-                tag_stack.emplace_back((const char*)cur->name);
                 xmlChar* value = xmlGetProp(cur, BAD_CAST "value");
                 if (value != NULL) {
-                    tag_stack.back() += "|";
-                    tag_stack.back() += (const char*)value;
+                    tag_stack.emplace_back((const char*)cur->name,
+                                           (const char*)value);
                     xmlFree(value);
-                }
+                } else
+                    tag_stack.emplace_back((const char*)cur->name, "");
                 cur = cur->children;
                 continue;
             }
@@ -399,20 +399,21 @@ std::vector<SplineFontProperties> parse_manifest(const ParsedRichText& parsed) {
     std::string default_font_key;
 
     for (const auto& [tags, text] : parsed) {
-        if (tags.size() >= 4 && tags[0] == "ff-sample" &&
-            tags[1] == "manifest" && tags[2].substr(0, 5) == "font ") {
+        if (tags.size() >= 4 && tags[0].first == "ff-sample" &&
+            tags[1].first == "manifest" && tags[2].first == "font ") {
             std::smatch match;
-            if (std::regex_search(tags[2], match, font_key_regex) &&
+            if (std::regex_search(tags[2].first, match, font_key_regex) &&
                 match.size() == 2) {
                 std::string font_key = match[1];
                 SplineFontProperties& current_font_properties =
                     font_map[font_key];
 
-                if (tags[2].find("default=\"true\"") != std::string::npos) {
+                if (tags[2].first.find("default=\"true\"") !=
+                    std::string::npos) {
                     default_font_key = font_key;
                 }
 
-                const std::string& style_tag = tags[3];
+                const std::string& style_tag = tags[3].first;
                 if (style_tag == "family") {
                     current_font_properties.family_name = text;
                 } else if (style_tag == "name") {
@@ -447,40 +448,19 @@ std::vector<SplineFontProperties> parse_manifest(const ParsedRichText& parsed) {
     return font_list;
 }
 
-// Convert XML-compliant tags, like <font value="Font Name">, to normalized tags
-// like <font|Font Name>. The result is used by the RichTextEditor widget, which
-// uses normalized tags for its internal representation of text styles.
-static std::string normalize_ff_xml_tag(const std::string& raw_tag) {
-    auto [tag_name, tag_value] = ff::layout::parse_tag(raw_tag);
-    if (tag_value == "set") {
-        return tag_name;
-    }
-
-    return tag_name + "|" + tag_value;
-}
-
 ParsedRichText remap_font_names(
     const ParsedRichText& parsed,
     const std::map<std::string, std::string>& font_name_mapping) {
-    static const std::regex font_value_regex(R"-(font\s+value="([^"]+)")-");
-
     ParsedRichText remapped = parsed;
     for (auto& [tags, text] : remapped) {
-        for (std::string& tag : tags) {
-            if (tag.substr(0, 5) == "font ") {
+        for (ParsedTag& tag : tags) {
+            if (tag.first == "font ") {
                 // Remap the font name in the tag, if a mapping exists.
-                std::smatch match;
-                if (std::regex_search(tag, match, font_value_regex) &&
-                    match.size() == 2) {
-                    std::string font_key = match[1];
-                    auto it = font_name_mapping.find(font_key);
-                    if (it != font_name_mapping.end()) {
-                        tag.replace(match.position(1), match.length(1),
-                                    it->second);
-                    }
+                auto it = font_name_mapping.find(tag.second);
+                if (it != font_name_mapping.end()) {
+                    tag.second = it->second;
                 }
             }
-            tag = normalize_ff_xml_tag(tag);
         }
     }
     return remapped;
@@ -491,9 +471,7 @@ layout::ParsedRichText collapse_html_spaces(
     layout::ParsedRichText collapsed;
     bool in_space = false;
     bool prev_in_p = false;
-    auto tag_is_p = [](const std::string& tag) {
-        return tag == "p" || tag.substr(0, 2) == "p ";
-    };
+    auto tag_is_p = [](const ParsedTag& tag) { return tag.first == "p"; };
 
     for (const auto& [tags, text] : input) {
         bool cur_in_p =
