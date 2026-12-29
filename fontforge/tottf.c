@@ -3516,6 +3516,17 @@ docs are wrong.
 	os2->maxContext = 1;	/* Kerning will set this to 2, ligature to whatever */
     }
 
+    if ( os2->version>=5 ) {
+	if ( sf->pfminfo.os2_upperopticalsize!=0 ) {
+	    os2->lowerOpticalSize = sf->pfminfo.os2_loweropticalsize;
+	    os2->upperOpticalSize = sf->pfminfo.os2_upperopticalsize;
+	} else {
+	    /* Not designed for a particular range of sizes */
+	    os2->lowerOpticalSize = 0;
+	    os2->upperOpticalSize = 0xffff;
+	}
+    }
+
     int width = SFOneWidth(sf);
     if ( width>0 )
         // OS/2 table specification predates dual-pitch fonts, but according to
@@ -3703,6 +3714,11 @@ static void redoos2(struct alltabs *at) {
 	putshort(at->os2f,at->os2.defChar);
 	putshort(at->os2f,at->os2.breakChar);
 	putshort(at->os2f,at->os2.maxContext);
+    }
+
+    if ( at->os2.version>=5 ) {
+	putshort(at->os2f,at->os2.lowerOpticalSize);
+	putshort(at->os2f,at->os2.upperOpticalSize);
     }
 
     at->os2len = ftell(at->os2f);
