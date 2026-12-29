@@ -95,15 +95,15 @@ return;
 	sc->layers[pos].refs = NULL;
 	sc->layers[pos].images = NULL;
 	if ( e->type == et_splines ) {
-	    sc->layers[pos].dofill = e->u.splines.fill.col != 0xffffffff;
-	    sc->layers[pos].dostroke = e->u.splines.stroke.col != 0xffffffff;
+	    sc->layers[pos].dofill = e->u.splines.fill.col != COLOR_NONE;
+	    sc->layers[pos].dostroke = e->u.splines.stroke.col != COLOR_NONE;
 	    if ( !sc->layers[pos].dofill && !sc->layers[pos].dostroke )
 		sc->layers[pos].dofill = true;		/* If unspecified, assume an implied fill in BuildGlyph */
-	    sc->layers[pos].fill_brush.col = e->u.splines.fill.col==0xffffffff ?
+	    sc->layers[pos].fill_brush.col = e->u.splines.fill.col==COLOR_NONE ?
 		    COLOR_INHERITED : e->u.splines.fill.col;
 	    sc->layers[pos].fill_brush.gradient = e->u.splines.fill.grad;
 	    /*!!!!!! pattern? */
-	    sc->layers[pos].stroke_pen.brush.col = e->u.splines.stroke.col==0xffffffff ? COLOR_INHERITED : e->u.splines.stroke.col;
+	    sc->layers[pos].stroke_pen.brush.col = e->u.splines.stroke.col==COLOR_NONE ? COLOR_INHERITED : e->u.splines.stroke.col;
 	    sc->layers[pos].stroke_pen.brush.gradient = e->u.splines.stroke.grad;
 	    sc->layers[pos].stroke_pen.width = e->u.splines.stroke_width;
 	    sc->layers[pos].stroke_pen.linejoin = e->u.splines.join;
@@ -117,7 +117,7 @@ return;
 		    e->u.image.image->u.image:e->u.image.image->u.images[0];
 	    sc->layers[pos].images = ilist;
 	    sc->layers[pos].dofill = base->image_type==it_mono && base->trans!=(Color)-1;
-	    sc->layers[pos].fill_brush.col = e->u.image.col==0xffffffff ?
+	    sc->layers[pos].fill_brush.col = e->u.image.col==COLOR_NONE ?
 		    COLOR_INHERITED : e->u.image.col;
 	    ilist->image = e->u.image.image;
 	    ilist->xscale = e->u.image.transform[0];

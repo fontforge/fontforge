@@ -97,7 +97,7 @@ static SplinePointList *localSplinesFromEntities(Entity *ent, Color bgcol, int i
     for ( ; ent!=NULL; ent = enext ) {
 	enext = ent->next;
 	if ( ent->type == et_splines ) {
-	    if ( /* ent->u.splines.fill.col==0xffffffff && */ ent->u.splines.stroke.col!=0xffffffff ) {
+	    if ( /* ent->u.splines.fill.col==COLOR_NONE && */ ent->u.splines.stroke.col!=COLOR_NONE ) {
 		InitializeStrokeInfo(&si);
 		si.join = ent->u.splines.join;
 		si.cap = ent->u.splines.cap;

@@ -1230,8 +1230,8 @@ static Entity *EntityCreate(SplinePointList *head,int linecap,int linejoin,
     ent->u.splines.join = linejoin;
     ent->u.splines.stroke_width = linewidth;
     ent->u.splines.miterlimit = 10.0; // PostScript Spec Default
-    ent->u.splines.fill.col = 0xffffffff;
-    ent->u.splines.stroke.col = 0xffffffff;
+    ent->u.splines.fill.col = COLOR_NONE;
+    ent->u.splines.stroke.col = COLOR_NONE;
     ent->u.splines.fill.opacity = 1.0;
     ent->u.splines.stroke.opacity = 1.0;
     memcpy(ent->u.splines.transform,transform,6*sizeof(real));

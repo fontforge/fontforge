@@ -66,7 +66,7 @@ typedef struct textunit {
 struct filledsplines {
     SplineSet *splines;
     unsigned int isfillable: 1;		/* All splinesets are closed */
-    Pen fill, stroke;			/* A value of 0xffffffff means do not fill or stroke */
+    Pen fill, stroke;			/* A color of COLOR_NONE means do not fill or stroke */
     float stroke_width;
     float miterlimit;
     enum linejoin join;

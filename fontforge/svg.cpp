@@ -1358,6 +1358,22 @@ static void SVGTraceArc(SplineSet *cur,BasePoint *current,
     *current = cur->last->me;
 }
 
+/* Close the contour if its end is at its start. Returns whether it did */
+static bool SVGJoinEnds(SplineSet *cur) {
+    if ( cur==NULL || cur->last==cur->first ||
+	    !RealNear(cur->last->me.x,cur->first->me.x) ||
+	    !RealNear(cur->last->me.y,cur->first->me.y) )
+return( false );
+
+    cur->first->prevcp = cur->last->prevcp;
+    cur->first->prev = cur->last->prev;
+    cur->first->prev->to = cur->first;
+    SplineRefigure(cur->first->prev);
+    SplinePointFree(cur->last);
+    cur->last = cur->first;
+return( true );
+}
+
 static SplineSet *SVGParsePath(xmlChar *path) {
     BasePoint current;
     SplineSet *head=NULL, *last=NULL, *cur=NULL;
@@ -1378,19 +1394,9 @@ static SplineSet *SVGParsePath(xmlChar *path) {
 	if ( *path=='\0' && type!='z' && type!='Z' )
     break;
 	if ( type=='m' || type=='M' ) {
-	    if ( cur!=NULL && cur->last!=cur->first ) {
-		// XXX Ugh -- who knows what scale we're at here
-		// possibly buried in transforms
-		if ( RealNear(cur->last->me.x,cur->first->me.x) &&
-			RealNear(cur->last->me.y,cur->first->me.y) ) {
-		    cur->first->prevcp = cur->last->prevcp;
-		    cur->first->prev = cur->last->prev;
-		    cur->first->prev->to = cur->first;
-		    SplinePointFree(cur->last);
-		    SplineRefigure(cur->first->prev);
-		    cur->last = cur->first;
-		}
-	    }
+	    // XXX Ugh -- who knows what scale we're at here
+	    // possibly buried in transforms
+	    SVGJoinEnds(cur);
 	    x = strtod((char *) path,&end);
 	    end = skipcomma(end);
 	    y = strtod(end,&end);
@@ -1411,16 +1417,10 @@ static SplineSet *SVGParsePath(xmlChar *path) {
 	    else type = 'L';
 	} else if ( type=='z' || type=='Z' ) {
 	    if ( cur!=NULL && cur->last!=cur->first ) {
-		if ( RealNear(cur->last->me.x,cur->first->me.x) &&
-			RealNear(cur->last->me.y,cur->first->me.y) ) {
-		    cur->first->prevcp = cur->last->prevcp;
-		    cur->first->prev = cur->last->prev;
-		    cur->first->prev->to = cur->first;
-		    SplineRefigure(cur->first->prev);
-		    SplinePointFree(cur->last);
-		} else
+		if ( !SVGJoinEnds(cur) ) {
 		    SplineMake(cur->last,cur->first,order2);
-		cur->last = cur->first;
+		    cur->last = cur->first;
+		}
 		current = cur->first->me;
 	    }
 	    type = ' ';
@@ -1584,6 +1584,7 @@ static SplineSet *SVGParsePath(xmlChar *path) {
 	}
 	path = (xmlChar *) skipcomma(end);
     }
+    SVGJoinEnds(cur);
 return( head );
 }
 
@@ -1871,7 +1872,10 @@ return( cur );
 struct svg_state {
     double linewidth;
     double miterlimit;
-    int dofill, dostroke;
+    int dofill;			/* There is a fill color. It is not set if "fill" is */
+				/*  unspecified, but the shape is still filled then */
+    int nofill;			/* fill="none", do not fill. Never set with dofill */
+    int dostroke;
     uint32_t fillcol, strokecol;
     float fillopacity, strokeopacity;
     int isvisible;
@@ -2478,7 +2482,7 @@ return( NULL );
     ent->u.image.transform[3] = height/base->height;
     ent->u.image.transform[4] = x;
     ent->u.image.transform[5] = y;
-    ent->u.image.col = 0xffffffff;
+    ent->u.image.col = COLOR_NONE;
 return( ent );
 }
 
@@ -2490,8 +2494,9 @@ static Entity *EntityCreate(SplinePointList *head,struct svg_state *state) {
     ent->u.splines.join = state->lj;
     ent->u.splines.stroke_width = state->linewidth;
     ent->u.splines.miterlimit = state->miterlimit;
-    ent->u.splines.fill.col = state->dofill ? state->fillcol : state->dostroke ? 0xffffffff : COLOR_INHERITED;
-    ent->u.splines.stroke.col = state->dostroke ? state->strokecol : 0xffffffff;
+    ent->u.splines.fill.col = state->dofill ? state->fillcol :
+	    state->dostroke || state->nofill ? COLOR_NONE : COLOR_INHERITED;
+    ent->u.splines.stroke.col = state->dostroke ? state->strokecol : COLOR_NONE;
     ent->u.splines.fill.opacity = state->fillopacity;
     ent->u.splines.stroke.opacity = state->strokeopacity;
     memcpy(ent->u.splines.transform,state->transform,6*sizeof(real));
@@ -2543,8 +2548,10 @@ static void SVGFigureStyle(struct svg_state *st,char *name,
 
 	    if ( strcmp(namebuf,"color")==0 )
 		xmlParseColor(BAD_CAST propbuf,&st->currentColor,NULL,st);
-	    else if ( strcmp(namebuf,"fill")==0 )
+	    else if ( strcmp(namebuf,"fill")==0 ) {
 		st->dofill = xmlParseColor(BAD_CAST propbuf,&st->fillcol,fill_colour_source,st);
+		st->nofill = !st->dofill;
+	    }
 	    else if ( strcmp(namebuf,"visibility")==0 )
 		st->isvisible = strcmp(propbuf,"hidden")!=0 &&
 			strcmp(propbuf,"colapse")!=0;
@@ -2630,6 +2637,7 @@ return( NULL );
     name = xmlGetProp(svg,(xmlChar *) "fill");
     if ( name!=NULL ) {
 	st.dofill = xmlParseColor(BAD_CAST name,&st.fillcol,&fill_colour_source,&st);
+	st.nofill = !st.dofill;
 	xmlFree(name);
     }
     name = xmlGetProp(svg,(xmlChar *) "fill-opacity");
@@ -2839,7 +2847,7 @@ static xmlDocPtr xmlDocFromStream(std::istream& svg) {
 static Entity *SVGParseSVG(xmlNodePtr svg,int em_size,int ascent,bool scale,SplineChar *sc,bool vert) {
     struct svg_state st;
     char *num, *end;
-    double swidth,sheight,width=1,height=1;
+    double y,swidth,sheight,width=1,height=1;
 
     memset(&st,0,sizeof(st));
     st.lc = lc_inherited;
@@ -2875,8 +2883,9 @@ static Entity *SVGParseSVG(xmlNodePtr svg,int em_size,int ascent,bool scale,Spli
     if ( width<=0 ) width = 1;
     num = (char *) xmlGetProp(svg,(xmlChar *) "viewBox");
     if ( num!=NULL ) {
+	/* x is ignored, as our own exported files move it to add some padding */
 	/* x = */strtod((char *) num,&end);
-	/* y = */strtod((char *) end+1,&end);
+	y = strtod((char *) end+1,&end);
 	swidth = strtod((char *) end+1,&end);
 	sheight = strtod((char *) end+1,&end);
 	xmlFree(num);
@@ -2891,8 +2900,39 @@ static Entity *SVGParseSVG(xmlNodePtr svg,int em_size,int ascent,bool scale,Spli
 		st.transform[3] *= em_size/sheight;
 	    }
 	}
+	st.transform[5] -= y*st.transform[3];
     }
 return( _SVGParseSVG(svg,svg,&st));
+}
+
+/* Drop the shapes which are neither filled nor stroked, and close the */
+/*  contours of those which are only filled, as filling them does */
+static Entity *EntitiesFinishFills(Entity *ents) {
+    Entity *ent, **prev = &ents;
+    SplineSet *ss;
+
+    while ( (ent = *prev)!=NULL ) {
+	if ( ent->type==et_splines && ent->u.splines.stroke.col==COLOR_NONE ) {
+	    if ( ent->u.splines.fill.col==COLOR_NONE ) {
+		LogError(_("Ignoring a shape with neither a fill nor a stroke."));
+		*prev = ent->next;
+		SplinePointListsFree(ent->u.splines.splines);
+		SplinePointListsFree(ent->clippath);
+		free(ent);
+    continue;
+	    }
+	    for ( ss = ent->u.splines.splines; ss!=NULL; ss = ss->next ) {
+		/* Leave points and single lines alone, they enclose nothing */
+		if ( ss->first==ss->last || (ss->first->next->to==ss->last &&
+			ss->first->next->knownlinear) )
+	    continue;
+		SplineMake(ss->last,ss->first,ss->first->next->order2);
+		ss->last = ss->first;
+	    }
+	}
+	prev = &ent->next;
+    }
+return( ents );
 }
 
 static void SVGParseGlyphBody(SplineChar *sc, xmlNodePtr glyph,
@@ -2906,6 +2946,8 @@ static void SVGParseGlyphBody(SplineChar *sc, xmlNodePtr glyph,
     } else {
 	Entity *ent = SVGParseSVG(glyph,sc->parent->ascent+sc->parent->descent,
 		sc->parent->ascent,ip->scale,ip->dimensions ? sc : NULL,false);
+	if ( !sc->parent->strokedfont )
+	    ent = EntitiesFinishFills(ent);
 	sc->layer_cnt = 1;
 	SCAppendEntityLayers(sc,ent,ip);
 	if ( sc->layer_cnt==1 ) ++sc->layer_cnt;
@@ -3791,6 +3833,8 @@ SplineSet *SplinePointListInterpretSVG(xmlNodePtr svg_root,int em_size,int ascen
     if ( tmpjl==JLIMIT_INHERITED )
 	ip->default_joinlimit = 4.0; // SVG default
     Entity *ret = EntityInterpretSVG(svg_root, em_size, ascent, ip->scale);
+    if ( !is_stroked )
+	ret = EntitiesFinishFills(ret);
     SplineSet *r = SplinesFromEntities(ret, ip, is_stroked);
     ip->default_joinlimit = tmpjl;
     return r;
@@ -3831,12 +3875,11 @@ void SCImportSVG(SplineChar* sc, int layer, const char* path, char* memory,
 
     if (ip->dimensions) SCDimensionFromSVG(svg_root, sc, false);
     if (sc->parent->multilayer && layer > ly_back) {
-        SCAppendEntityLayers(
-            sc,
-            EntityInterpretSVG(svg_root,
-                               sc->parent->ascent + sc->parent->descent,
-                               sc->parent->ascent, ip->scale),
-            ip);
+        Entity* ent = EntityInterpretSVG(
+            svg_root, sc->parent->ascent + sc->parent->descent,
+            sc->parent->ascent, ip->scale);
+        if (!sc->parent->strokedfont) ent = EntitiesFinishFills(ent);
+        SCAppendEntityLayers(sc, ent, ip);
     } else {
         spl = SplinePointListInterpretSVG(
             svg_root, sc->parent->ascent + sc->parent->descent,
