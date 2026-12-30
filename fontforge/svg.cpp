@@ -2488,6 +2488,9 @@ return( ent );
 
 static Entity *EntityCreate(SplinePointList *head,struct svg_state *state) {
     Entity *ent = (Entity *) calloc(1,sizeof(Entity));
+    /* In SVG a stroke of zero width is not drawn */
+    bool dostroke = state->dostroke && state->linewidth!=0;
+
     ent->type = et_splines;
     ent->u.splines.splines = head;
     ent->u.splines.cap = state->lc;
@@ -2495,8 +2498,8 @@ static Entity *EntityCreate(SplinePointList *head,struct svg_state *state) {
     ent->u.splines.stroke_width = state->linewidth;
     ent->u.splines.miterlimit = state->miterlimit;
     ent->u.splines.fill.col = state->dofill ? state->fillcol :
-	    state->dostroke || state->nofill ? COLOR_NONE : COLOR_INHERITED;
-    ent->u.splines.stroke.col = state->dostroke ? state->strokecol : COLOR_NONE;
+	    dostroke || state->nofill ? COLOR_NONE : COLOR_INHERITED;
+    ent->u.splines.stroke.col = dostroke ? state->strokecol : COLOR_NONE;
     ent->u.splines.fill.opacity = state->fillopacity;
     ent->u.splines.stroke.opacity = state->strokeopacity;
     memcpy(ent->u.splines.transform,state->transform,6*sizeof(real));
