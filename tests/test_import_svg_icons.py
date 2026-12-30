@@ -59,6 +59,18 @@ for invisible in ('<path stroke="none" d="M0 0h1000v1000H0z" fill="none"/>',
 glyph = import_svg('<g fill="none"><path fill="#000" d="M100 100H700V700H100z"/></g>')
 check('fill in a group without fill', glyph, [outer])
 
+# A stroke of zero width is not drawn, only the fill is left. It used to crash.
+path = 'd="M100 100H700V700H100z"'
+gradient = '<linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient>'
+for shape in ('<path {} stroke="red" stroke-width="0"/>',
+              '<path {} style="stroke: rgb(129, 151, 57); stroke-width: 0px;"/>',
+              '<g stroke-width="0"><path {} stroke="red"/></g>',
+              '<path {} fill="blue" stroke="red" stroke-width="0"/>',
+              gradient + '<path {} stroke="url(#g)" stroke-width="0"/>'):
+    check(shape, import_svg(shape.format(path)), [outer])
+glyph = import_svg('<path {} fill="none" stroke="red" stroke-width="0"/>'.format(path))
+check('stroke of zero width without fill', glyph, [])
+
 # The view box may start above or below 0
 for y, em in ((-960, 960), (64, 896), (0, 24)):
     scale = em / 1000
