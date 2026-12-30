@@ -1913,7 +1913,11 @@ continue;
     if ( !isapple ) {
 	if ( fbt>0 && fbt<=1 ) {
 	    char buffer[20];
+	    /* PostScript needs a decimal point in any locale */
+	    locale_t tmplocale; locale_t oldlocale;
+	    switch_to_c_locale(&tmplocale, &oldlocale);
 	    sprintf(buffer,"%g", (double) fbt );
+	    switch_to_old_locale(&tmplocale, &oldlocale);
 	    if ( oldprivate==NULL )
 		setto->normal->private_dict = calloc(1,sizeof(struct psdict));
 	    PSDictChangeEntry(setto->normal->private_dict,"ForceBoldThreshold",buffer);
@@ -2339,9 +2343,13 @@ static int MMW_CheckOptical(GGadget *g, GEvent *e) {
 	    def = "0";
 	    bottom = "-22";
 	} else if ( GGadgetIsChecked(GWidgetGetControl(mmw->subwins[mmw_counts],CID_Apple)) ) {
-	    top = "2.0";
-	    bottom = "0.5";
-	    def = "1.0";
+	    /* GetReal8 expects the decimal separator of the locale */
+	    sprintf(buf1,"%.1f", 0.5);
+	    sprintf(buf2,"%.1f", 2.0);
+	    sprintf(buf3,"%.1f", 1.0);
+	    def = buf3;
+	    top = buf2;
+	    bottom = buf1;
 	} else {
 	    top = "999";
 	    bottom = "50";
@@ -2505,6 +2513,8 @@ void MMWizard(MMSet *mm) {
     char axisbegins[4][20], axisends[4][20], axisdefs[4][20];
     char *normalized[4], *designs[4];
     char *pt, *freeme;
+    double fbt = .3;
+    char fbt_text[20];
     int i,k;
     int isadobe = mm==NULL || !mm->apple;
     int space,blen= GIntGetResource(_NUM_Buttonsize)*100/GGadgetScale(100);
@@ -3086,10 +3096,16 @@ void MMWizard(MMSet *mm) {
     ogcd[k++].creator = GLabelCreate;
 
     if ( mmw.old!=NULL &&
-	    (pt = PSDictHasEntry(mmw.old->normal->private_dict,"ForceBoldThreshold"))!=NULL )
-	olabels[k].text = (unichar_t *) pt;
-    else
-	olabels[k].text = (unichar_t *) ".3";
+	    (pt = PSDictHasEntry(mmw.old->normal->private_dict,"ForceBoldThreshold"))!=NULL ) {
+	/* The private dict has a decimal point, the text field needs the */
+	/*  decimal separator of the locale */
+	locale_t tmplocale; locale_t oldlocale;
+	switch_to_c_locale(&tmplocale, &oldlocale);
+	fbt = strtod(pt,NULL);
+	switch_to_old_locale(&tmplocale, &oldlocale);
+    }
+    sprintf(fbt_text,"%g", fbt);
+    olabels[k].text = (unichar_t *) fbt_text;
     olabels[k].text_is_1byte = true;
     ogcd[k].gd.label = &olabels[k];
     ogcd[k].gd.pos.x = 15; ogcd[k].gd.pos.y = ogcd[k-1].gd.pos.y+13;
