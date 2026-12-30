@@ -1951,32 +1951,19 @@ extern bool isSplinePointPartOfGuide( SplineFont *sf, SplinePoint *sp );
 
 extern void debug_printHint( StemInfo *h, char* msg );
 
-#if defined(_WIN32) || defined(__HAIKU__) || defined(__NetBSD__)
+#if defined(__NetBSD__)
+/* NetBSD defines locale_t and the masks below, but has no uselocale() */
 #define BAD_LOCALE_HACK
-#ifndef __NetBSD__
+#elif defined(_WIN32) || defined(__HAIKU__)
+#define BAD_LOCALE_HACK
 typedef char* locale_t;
-#endif
-#ifndef LC_GLOBAL_LOCALE
 #define LC_GLOBAL_LOCALE ((locale_t)-1)
-#endif
-#ifndef LC_ALL_MASK
 #define LC_ALL_MASK LC_ALL
-#endif
-#ifndef LC_COLLATE_MASK
 #define LC_COLLATE_MASK LC_COLLATE
-#endif
-#ifndef LC_CTYPE_MASK
 #define LC_CTYPE_MASK LC_CTYPE
-#endif
-#ifndef LC_MONETARY_MASK
 #define LC_MONETARY_MASK LC_MONETARY
-#endif
-#ifndef LC_NUMERIC_MASK
 #define LC_NUMERIC_MASK LC_NUMERIC
-#endif
-#ifndef LC_TIME_MASK
 #define LC_TIME_MASK LC_TIME
-#endif
 #endif
 
 static inline void switch_to_c_locale(locale_t * tmplocale_p, locale_t * oldlocale_p) {
@@ -1989,7 +1976,7 @@ static inline void switch_to_c_locale(locale_t * tmplocale_p, locale_t * oldloca
   }
 #else
   // Yes, it is dirty. But so is an operating system that doesn't support threaded locales.
-  *oldlocale_p = (locale_t)copy(setlocale(LC_NUMERIC_MASK, "C"));
+  *oldlocale_p = (locale_t)copy(setlocale(LC_NUMERIC, "C"));
   if (*oldlocale_p == NULL) fprintf(stderr, "Failed to change locale.\n");
 #endif
 }
@@ -2001,7 +1988,7 @@ static inline void switch_to_old_locale(locale_t * tmplocale_p, locale_t * oldlo
   if (*tmplocale_p != NULL) { freelocale(*tmplocale_p); *tmplocale_p = NULL; }
 #else
   if (*oldlocale_p != NULL) {
-    setlocale(LC_NUMERIC_MASK, (char*)(*oldlocale_p));
+    setlocale(LC_NUMERIC, (char*)(*oldlocale_p));
     free((char*)(*oldlocale_p));
     *oldlocale_p = NULL;
   }
@@ -2021,7 +2008,7 @@ static inline locale_t uselocale_hack(locale_t dataset) {
 #ifndef BAD_LOCALE_HACK
   return uselocale(dataset);
 #else
-  return (locale_t)copy(setlocale(LC_ALL_MASK, (char*)dataset));
+  return (locale_t)copy(setlocale(LC_ALL, (char*)dataset));
 #endif
 }
 
