@@ -49,16 +49,6 @@ check('polyline', glyph, [outer])
 glyph = import_svg('<path fill="none" stroke="#000" stroke-width="100" d="M100 150H700"/>')
 check('stroke', glyph, [[(100, 100), (700, 100), (700, 200), (100, 200)]])
 
-# A shape without fill and stroke is not visible
-square = '<path d="M100 100H700V700H100z"/>'
-for invisible in ('<path stroke="none" d="M0 0h1000v1000H0z" fill="none"/>',
-                  '<path d="M0 0h1000v1000H0z" fill="none"/>',
-                  '<path d="M0 0h1000v1000H0z" style="fill:none"/>',
-                  '<g fill="none"><path d="M0 0h1000v1000H0z"/></g>'):
-    check(invisible, import_svg(invisible + square), [outer])
-glyph = import_svg('<g fill="none"><path fill="#000" d="M100 100H700V700H100z"/></g>')
-check('fill in a group without fill', glyph, [outer])
-
 # A stroke of zero width is not drawn, only the fill is left. It used to crash.
 path = 'd="M100 100H700V700H100z"'
 gradient = '<linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient>'
@@ -70,6 +60,16 @@ for shape in ('<path {} stroke="red" stroke-width="0"/>',
     check(shape, import_svg(shape.format(path)), [outer])
 glyph = import_svg('<path {} fill="none" stroke="red" stroke-width="0"/>'.format(path))
 check('stroke of zero width without fill', glyph, [])
+
+# A shape without fill and stroke is not visible
+square = '<path d="M100 100H700V700H100z"/>'
+for invisible in ('<path stroke="none" d="M0 0h1000v1000H0z" fill="none"/>',
+                  '<path d="M0 0h1000v1000H0z" fill="none"/>',
+                  '<path d="M0 0h1000v1000H0z" style="fill:none"/>',
+                  '<g fill="none"><path d="M0 0h1000v1000H0z"/></g>'):
+    check(invisible, import_svg(invisible + square), [outer])
+glyph = import_svg('<g fill="none"><path fill="#000" d="M100 100H700V700H100z"/></g>')
+check('fill in a group without fill', glyph, [outer])
 
 # The view box may start above or below 0
 for y, em in ((-960, 960), (64, 896), (0, 24)):
