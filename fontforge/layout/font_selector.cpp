@@ -207,7 +207,7 @@ ParsedRichText RichTextFontSelector::remap_html_tags(
                 props.italic = true;
 
             std::smatch match;
-            if (std::regex_search(tag.first, match, font_size_regex)) {
+            if (std::regex_search(tag.second, match, font_size_regex)) {
                 point_size = match[1];
             }
         }
@@ -337,8 +337,17 @@ static ParsedRichText build_text_from_xml(xmlNodePtr body_node) {
                     tag_stack.emplace_back((const char*)cur->name,
                                            (const char*)value);
                     xmlFree(value);
-                } else
-                    tag_stack.emplace_back((const char*)cur->name, "");
+                } else {
+                    // Keep style in HTML tags.
+                    xmlChar* style = xmlGetProp(cur, BAD_CAST "style");
+                    if (style != NULL) {
+                        tag_stack.emplace_back((const char*)cur->name,
+                                               (const char*)style);
+                        xmlFree(style);
+                    } else {
+                        tag_stack.emplace_back((const char*)cur->name, "");
+                    }
+                }
                 cur = cur->children;
                 continue;
             }
@@ -395,7 +404,8 @@ ParsedRichText parse_xml_stream(const std::string& sample_text_xml,
             std::cerr << "Invalid manifest: expected 'manifest' as a first "
                          "child of 'ff-sample', got '"
                       << (root->children ? (char*)root->children->name : "NULL")
-                      << "'" << std::endl;
+                      << "'. Possibly a result of pretty-printing."
+                      << std::endl;
             xmlFreeDoc(doc);
             return {};
         }
@@ -435,7 +445,9 @@ std::vector<SplineFontProperties> parse_manifest(xmlNodePtr manifest_node) {
                 continue;
             }
             std::string tag_name((const char*)child->name);
-            std::string tag_value((const char*)xmlNodeGetContent(child));
+            xmlChar* content = xmlNodeGetContent(child);
+            std::string tag_value((const char*)content);
+            xmlFree(content);
             if (tag_name == "family") {
                 properties.family_name = tag_value;
             } else if (tag_name == "name") {
