@@ -4028,10 +4028,6 @@ static void SCEmbolden(SplineChar *sc, struct lcg_zones *zones, int layer) {
     DBounds old, new;
     int adjust_counters;
 
-    /* Nothing to change, and a pen without width can't be used to stroke */
-    if ( zones->stroke_width==0 )
-	return;
-
     InitializeStrokeInfo(&si);
     si.stroke_type = si_round;
     SITranslatePSArgs(&si, lj_miter, lc_square);

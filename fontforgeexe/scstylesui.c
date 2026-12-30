@@ -1847,6 +1847,10 @@ static int Embolden_OK(GGadget *g, GEvent *e) {
 	memset(&zones,0,sizeof(zones));
 	err = false;
 	zones.stroke_width = GetReal8(ew,CID_EmBdWidth,_("Embolden by"),&err);
+	if ( !err && zones.stroke_width==0 ) {
+	    ff_post_error(_("Bad Value"), _("The change in weight cannot be zero"));
+	    err = true;
+	}
 	type = GGadgetIsChecked( GWidgetGetControl(ew,CID_LCG)) ? embolden_lcg :
 		GGadgetIsChecked( GWidgetGetControl(ew,CID_CJK)) ? embolden_cjk :
 		GGadgetIsChecked( GWidgetGetControl(ew,CID_Auto)) ? embolden_auto :

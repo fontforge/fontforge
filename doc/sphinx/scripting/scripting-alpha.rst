@@ -390,7 +390,7 @@ the fourth argument you must specify the second and third arguments too.
 
    :ref:`Emboldens <elementmenu.Embolden>` the selected glyphs by the given
    amount in em units. If em-units is a negative number, the glyphs are made
-   less bold.
+   less bold. It cannot be 0.
 
 .. function:: CharCnt()
 
