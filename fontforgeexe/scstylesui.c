@@ -1912,7 +1912,7 @@ void EmboldenDlg(FontView *fv, CharView *cv) {
     GGadgetCreateData gcd[27], boxes[6], *barray[8], *rarray[6], *carray[6], *hvarray[10][5];
     GTextInfo label[27];
     int k;
-    char topzone[40], botzone[40], emb_width[40], tophint[40], bothint[40], serifh[40];
+    char topzone[40], botzone[40], emb_width[40], tophint[40], bothint[40], serifh[40], serif_fuzz[40];
 
     memset(&ed,0,sizeof(ed));
     ed.fv = fv;
@@ -2142,7 +2142,9 @@ void EmboldenDlg(FontView *fv, CharView *cv) {
     gcd[k++].creator = GLabelCreate;
     hvarray[4][2] = &gcd[k-1];
 
-    label[k].text = (unichar_t *) ".9";
+    /* GetReal8 expects the decimal separator of the locale */
+    sprintf( serif_fuzz, "%g", .9 );
+    label[k].text = (unichar_t *) serif_fuzz;
     label[k].text_is_1byte = true;
     gcd[k].gd.label = &label[k];
     gcd[k].gd.pos.x = 80; gcd[k].gd.pos.y = gcd[k-1].gd.pos.y-3;
