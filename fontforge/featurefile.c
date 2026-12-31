@@ -458,6 +458,9 @@ static OTLookup *lookup_in_rule(struct fpst_rule *r,int seq,int *index, int *pos
     /* That's legal in otf, but I don't think it can be specified in the */
     /*  feature file. It doesn't seem likely to be used so I ignore it */
 
+    if ( r->lookup_cnt==0 )		/* An "ignore" rule */
+	return( NULL );
+
     for ( i=0; i<r->lookup_cnt && seq>r->lookups[i].seq; ++i );
     if (i == r->lookup_cnt || (i > 0 && seq < r->lookups[i].seq))
         --i;
@@ -1225,6 +1228,23 @@ static void number_subtables(SplineFont *sf) {
     }
 }
 
+static int fpst_rule_input_cnt(FPST *fpst, struct fpst_rule *r) {
+    int cnt = 0;
+    char *pt;
+
+    if ( fpst->format==pst_class )
+	return( r->u.fpc_class.ncnt );
+    if ( fpst->format!=pst_glyphs )
+	return( r->u.coverage.ncnt );
+    for ( pt=r->u.glyph.names; pt!=NULL && *pt!='\0'; ) {
+	while ( *pt==' ' ) ++pt;
+	if ( *pt!='\0' )
+	    ++cnt;
+	while ( *pt!=' ' && *pt!='\0' ) ++pt;
+    }
+    return( cnt );
+}
+
 static int fea_bad_contextual_nestedlookup(SplineFont *sf,FPST *fpst, OTLookup *nested) {
     int gid, k;
     SplineFont *_sf;
@@ -1261,11 +1281,13 @@ return( fpst->format!=pst_glyphs /* && !fpst->effectively_by_glyphs*/ );
       case gpos_single:
 	if ( fpst->format==pst_glyphs || fpst->effectively_by_glyphs )
 return( false );
+	/* A value would apply to the whole class, even to the glyphs which */
+	/*  the lookup does not cover */
+	if ( nested->lookup_type==gpos_single )
+return( true );
 	/* One can conceive of a fraction lookup */
 	/*   [one one.proportion] [slash fraction] [two two.lining] => onehalf */
 	/*  where all inputs go to one output. That can be expressed */
-	/* One can also conceive of a positioning lookup (subscript->superscript) */
-	/*  where all value records are the same */
 	found = NULL;
 	k=0;
 	do {
@@ -1276,15 +1298,8 @@ return( false );
 			if ( found==NULL ) {
 			    found = pst;
 		break;
-			} else if ( nested->lookup_type==gsub_ligature )
+			} else
 return( true );			/* Different glyphs */
-			else if ( found->u.pos.xoff!=pst->u.pos.xoff ||
-				found->u.pos.yoff!=pst->u.pos.yoff ||
-				found->u.pos.h_adv_off!=pst->u.pos.h_adv_off ||
-				found->u.pos.v_adv_off!=pst->u.pos.v_adv_off )
-return( true );
-			else
-		break;
 		    }
 		}
 	    }
@@ -1315,9 +1330,10 @@ static void dump_needednestedlookups(FILE *out, SplineFont *sf, OTLookup *otl) {
 	    fpst->effectively_by_glyphs = true;
 	    for ( r=0; r<fpst->rule_cnt; ++r ) {
 		for ( n=0; n<fpst->rules[r].u.coverage.ncnt; ++n ) {
-		    if ( strchr(fpst->rules[r].u.coverage.ncovers[n],' ')!=NULL )
+		    if ( strchr(fpst->rules[r].u.coverage.ncovers[n],' ')!=NULL ) {
 			fpst->effectively_by_glyphs = false;
 		break;
+		    }
 		}
 	    }
 	}
@@ -1328,17 +1344,22 @@ static void dump_needednestedlookups(FILE *out, SplineFont *sf, OTLookup *otl) {
 	    if ( fpst->rules[r].lookup_cnt>1 ) {
 		for ( s=0; s<fpst->rules[r].lookup_cnt; ++s ) {
 		    OTLookup *nested = fpst->rules[r].lookups[s].lookup;
-		    if ( nested!=NULL && nested->features==NULL && !nested->ticked )
+		    if ( nested!=NULL && !nested->ticked )
 			dump_lookup(out,sf,nested);
 		}
 	    } else if ( fpst->rules[r].lookup_cnt==1 ) {
 		OTLookup *nested = fpst->rules[r].lookups[0].lookup;
-		if ( nested!=NULL && nested->features==NULL && !nested->ticked &&
+		/* "sub a' b' by c;" always means a ligature of all the marked */
+		/*  glyphs, so use the lookup keyword if there are several */
+		int bad_inline = nested!=NULL &&
+			((nested->lookup_type<gpos_start &&
+			  fpst_rule_input_cnt(fpst,&fpst->rules[r])!=1) ||
+			 fea_bad_contextual_nestedlookup(sf,fpst,nested));
+		if ( nested!=NULL && !nested->ticked &&
 /* The number of times the lookup is used is stored in "lookup_length" */
 /*  so any lookup used in two places will be output even if it could be */
 /*  expressed inline */
-			(nested->lookup_length>1 ||
-			 fea_bad_contextual_nestedlookup(sf,fpst,nested)))
+			(bad_inline || (nested->features==NULL && nested->lookup_length>1)))
 		    dump_lookup(out,sf,nested);
 	    }
 	}
@@ -1830,7 +1851,7 @@ static void dump_gsubgpos(FILE *out, SplineFont *sf) {
 	    fprintf( out, "\n# %s \n\n", isgpos ? "GPOS" : "GSUB" );
 	    note_nested_lookups_used_twice(isgpos ? sf->gpos_lookups : sf->gsub_lookups);
 	    for ( otl= isgpos ? sf->gpos_lookups : sf->gsub_lookups; otl!=NULL; otl=otl->next )
-		if ( otl->features!=NULL && !otl->unused )	/* Nested lookups will be output with the lookups which invoke them */
+		if ( otl->features!=NULL && !otl->unused && !otl->ticked )	/* Nested lookups will be output with the lookups which invoke them */
 		    dump_lookup( out, sf, otl );
 	    for ( i=0; feats[i]!=0; ++i ) {
 		fprintf( out, "\nfeature %c%c%c%c {\n", feats[i]>>24, feats[i]>>16, feats[i]>>8, feats[i] );
@@ -4751,7 +4772,7 @@ static FPST *fea_markedglyphs_to_fpst(struct parseState *tok,struct markedglyphs
 		head = fea_process_pos_markbase(tok,g,NULL);
 	    } else if ( is_pos && g->ligcomp!=NULL ) {
 		head = fea_process_pos_ligature(tok,g,NULL);
-	    } else if ( is_pos ) {
+	    } else if ( is_pos && g->anchors!=NULL ) {
 		LogError(_("Unparseable contextual sequence on line %d of %s"), tok->line[tok->inc_depth], tok->filename[tok->inc_depth] );
 		++tok->err_count;
 	    }
@@ -4761,6 +4782,11 @@ static FPST *fea_markedglyphs_to_fpst(struct parseState *tok,struct markedglyphs
 	    }
 	}
 	r->lookup_cnt = lc;
+	/* Some of the marked glyphs may be left alone, but not all of them */
+	if ( is_pos && lc==0 ) {
+	    LogError(_("Unparseable contextual sequence on line %d of %s"), tok->line[tok->inc_depth], tok->filename[tok->inc_depth] );
+	    ++tok->err_count;
+	}
     }
 
 return( fpst );
