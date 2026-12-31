@@ -1885,20 +1885,22 @@ struct svg_state {
     const std::vector<css_rule> *css;
     double linewidth;
     double miterlimit;
-    int dofill;			/* There is a fill color. It is not set if "fill" is */
+    bool dofill;		/* There is a fill color. It is not set if "fill" is */
 				/*  unspecified, but the shape is still filled then */
-    int nofill;			/* fill="none", do not fill. Never set with dofill */
-    int dostroke;
+    bool nofill;		/* fill="none", do not fill. Never set with dofill */
+    bool dostroke;
     uint32_t fillcol, strokecol;
     float fillopacity, strokeopacity;
-    int isvisible;
-    int nodisplay;		/* display="none", ignore it and all it contains */
+    bool isvisible;		/* "visibility": inherited, but a child of a hidden */
+				/*  element can make itself visible again */
+    bool nodisplay;		/* display="none": not inherited, but removes the */
+				/*  element with all its children */
     enum linecap lc;
     enum linejoin lj;
     real transform[6];
     DashType dashes[DASH_MAX];
     SplineSet *clippath;
-    uint8_t free_clip;
+    bool free_clip;
     uint32_t currentColor;
     uint32_t stopColor;
     float stopOpacity;
