@@ -668,11 +668,13 @@ return;
 		    readvaluerecord(&vr2,vf2,ttf);
 		    if ( vr1.xadvance!=0 || vr1.xplacement!=0 || vr1.yadvance!=0 || vr1.yplacement!=0 ||
 			    vr2.xadvance!=0 || vr2.xplacement!=0 || vr2.yadvance!=0 || vr2.yplacement!=0 )
-			for ( k=0; k<info->glyph_cnt; ++k )
-			    if ( class1[k]==i )
+			/* Class 0 has every glyph without a class, but only glyphs in */
+			/*  the coverage table may start a pair */
+			for ( k=0; glyphs[k]!=0xffff; ++k )
+			    if ( class1[glyphs[k]]==i )
 				for ( m=0; m<info->glyph_cnt; ++m )
 				    if ( class2[m]==j )
-					addPairPos(info, k,m,subtable,&vr1,&vr2,stoffset,ttf);
+					addPairPos(info, glyphs[k],m,subtable,&vr1,&vr2,stoffset,ttf);
 		}
 	    }
 	}
