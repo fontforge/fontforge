@@ -49,6 +49,18 @@ check('polyline', glyph, [outer])
 glyph = import_svg('<path fill="none" stroke="#000" stroke-width="100" d="M100 150H700"/>')
 check('stroke', glyph, [[(100, 100), (700, 100), (700, 200), (100, 200)]])
 
+# A stroke of zero width is not drawn, only the fill is left. It used to crash.
+path = 'd="M100 100H700V700H100z"'
+gradient = '<linearGradient id="g"><stop offset="0" stop-color="red"/></linearGradient>'
+for shape in ('<path {} stroke="red" stroke-width="0"/>',
+              '<path {} style="stroke: rgb(129, 151, 57); stroke-width: 0px;"/>',
+              '<g stroke-width="0"><path {} stroke="red"/></g>',
+              '<path {} fill="blue" stroke="red" stroke-width="0"/>',
+              gradient + '<path {} stroke="url(#g)" stroke-width="0"/>'):
+    check(shape, import_svg(shape.format(path)), [outer])
+glyph = import_svg('<path {} fill="none" stroke="red" stroke-width="0"/>'.format(path))
+check('stroke of zero width without fill', glyph, [])
+
 # A shape without fill and stroke is not visible
 square = '<path d="M100 100H700V700H100z"/>'
 for invisible in ('<path stroke="none" d="M0 0h1000v1000H0z" fill="none"/>',
