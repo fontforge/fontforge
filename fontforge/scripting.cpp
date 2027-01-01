@@ -4810,6 +4810,8 @@ static void bChangeWeight(Context *c) {
 	zones.stroke_width = c->a.vals[1].u.ival;
     else
 	ScriptError(c,"Bad argument type in ChangeWeight");
+    if ( zones.stroke_width==0 )
+	ScriptError(c,"The change in weight cannot be zero");
 
     FVEmbolden(c->curfv,type, &zones);
 }

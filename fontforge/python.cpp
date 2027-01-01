@@ -8492,6 +8492,10 @@ static enum embolden_type CW_ParseArgs(SplineFont *sf, struct lcg_zones *zones, 
 	    &zones->removeoverlap,
 	    &zoneO ))
 return( embolden_error );
+    if ( zones->stroke_width==0 ) {
+	PyErr_Format(PyExc_ValueError, "The change in weight cannot be zero");
+return( embolden_error );
+    }
     type = (enum embolden_type)FlagsFromString(type_name,cw_types,"embolden type");
     if ( type==(uint32_t)FLAG_UNKNOWN )
 return( embolden_error );

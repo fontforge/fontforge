@@ -2223,7 +2223,8 @@ must be created through the font.
    See the :ref:`Element->Style->Change Width <Styles.Embolden>` command for a
    more complete description of these arguments.
 
-   ``stroke_width`` is the amount by which all stems are expanded.
+   ``stroke_width`` is the amount by which all stems are expanded. It cannot be
+   0.
 
    ``type`` is one of ``"LCG"``, ``"CJK"``, ``"auto"``, ``"custom"``.
 
@@ -5107,7 +5108,7 @@ See the :class:`selection` type for how to alter the selection.
    See the :ref:`Element->Style->Change Width <Styles.Embolden>` command for a
    more complete description of these arguments.
 
-   Stroke_width is the amount by which all stems are expanded.
+   Stroke_width is the amount by which all stems are expanded. It cannot be 0.
 
    Type is one of "LCG", "CJK", "auto", "custom".
 
