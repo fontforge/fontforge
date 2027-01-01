@@ -27,10 +27,13 @@
 
 #include <fontforge-config.h>
 
+#include <algorithm>
 #include <fstream>
 #include <istream>
 #include <memory>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #include "svg.h"
 
@@ -1869,22 +1872,35 @@ return( NULL );
 return( cur );
 }
 
+/* A rule of a style sheet. Only selectors like "path", ".a", "#b" or "g.a.b" */
+/*  are supported */
+struct css_rule {
+    std::string tag, id;	/* Empty if any will do */
+    std::vector<std::string> classes;
+    std::string declarations;
+    int specificity;
+};
+
 struct svg_state {
+    const std::vector<css_rule> *css;
     double linewidth;
     double miterlimit;
-    int dofill;			/* There is a fill color. It is not set if "fill" is */
+    bool dofill;		/* There is a fill color. It is not set if "fill" is */
 				/*  unspecified, but the shape is still filled then */
-    int nofill;			/* fill="none", do not fill. Never set with dofill */
-    int dostroke;
+    bool nofill;		/* fill="none", do not fill. Never set with dofill */
+    bool dostroke;
     uint32_t fillcol, strokecol;
     float fillopacity, strokeopacity;
-    int isvisible;
+    bool isvisible;		/* "visibility": inherited, but a child of a hidden */
+				/*  element can make itself visible again */
+    bool nodisplay;		/* display="none": not inherited, but removes the */
+				/*  element with all its children */
     enum linecap lc;
     enum linejoin lj;
     real transform[6];
     DashType dashes[DASH_MAX];
     SplineSet *clippath;
-    uint8_t free_clip;
+    bool free_clip;
     uint32_t currentColor;
     uint32_t stopColor;
     float stopOpacity;
@@ -2552,6 +2568,8 @@ static void SVGFigureStyle(struct svg_state *st,char *name,
 		st->dofill = xmlParseColor(BAD_CAST propbuf,&st->fillcol,fill_colour_source,st);
 		st->nofill = !st->dofill;
 	    }
+	    else if ( strcmp(namebuf,"display")==0 )
+		st->nodisplay = strcmp(propbuf,"none")==0;
 	    else if ( strcmp(namebuf,"visibility")==0 )
 		st->isvisible = strcmp(propbuf,"hidden")!=0 &&
 			strcmp(propbuf,"colapse")!=0;
@@ -2605,6 +2623,146 @@ static void SVGFigureStyle(struct svg_state *st,char *name,
     }
 }
 
+static std::string CSSTrim(const std::string &str) {
+    const char *spaces = " \t\r\n\f";
+    size_t start = str.find_first_not_of(spaces);
+
+    if ( start==std::string::npos )
+return( std::string() );
+return( str.substr(start,str.find_last_not_of(spaces)+1-start) );
+}
+
+static bool CSSParseSelector(const std::string &sel, css_rule &rule) {
+    size_t pos = 0, end;
+    char kind;
+
+    if ( sel.empty() )
+return( false );
+    rule.specificity = 0;
+    while ( pos<sel.size() ) {
+	kind = sel[pos]=='.' || sel[pos]=='#' ? sel[pos++] : '\0';
+	if ( kind=='\0' && pos!=0 )
+return( false );
+	if ( kind=='\0' && sel[pos]=='*' ) {
+	    ++pos;
+    continue;
+	}
+	for ( end=pos; end<sel.size() && (isalnum((unsigned char) sel[end]) ||
+		sel[end]=='-' || sel[end]=='_' || (sel[end]&0x80)); ++end );
+	if ( end==pos )
+return( false );
+	if ( kind=='.' ) {
+	    rule.classes.push_back(sel.substr(pos,end-pos));
+	    rule.specificity += 100;
+	} else if ( kind=='#' ) {
+	    if ( !rule.id.empty() )
+return( false );
+	    rule.id = sel.substr(pos,end-pos);
+	    rule.specificity += 10000;
+	} else {
+	    rule.tag = sel.substr(pos,end-pos);
+	    rule.specificity += 1;
+	}
+	pos = end;
+    }
+return( true );
+}
+
+static void CSSParseSheet(std::string css, std::vector<css_rule> &rules) {
+    size_t pos, open, end;
+    int depth;
+
+    while ( (pos = css.find("/*"))!=std::string::npos ) {
+	end = css.find("*/",pos+2);
+	css.replace(pos,end==std::string::npos ? end : end+2-pos," ");
+    }
+
+    for ( pos=0; (pos = css.find_first_not_of(" \t\r\n\f",pos))!=std::string::npos; ) {
+	open = css.find_first_of(css[pos]=='@' ? "{;" : "{",pos);
+	if ( open==std::string::npos )
+    break;
+	if ( css[open]==';' ) {		/* @import, @charset */
+	    pos = open+1;
+    continue;
+	}
+	for ( end=open+1, depth=1; end<css.size(); ++end ) {
+	    if ( css[end]=='{' )
+		++depth;
+	    else if ( css[end]=='}' && --depth==0 )
+	break;
+	}
+	std::string selectors = css.substr(pos,open-pos);
+	/* A comma does not separate selectors in :is(a,b) or [a="b,c"] */
+	if ( selectors.find_first_of("@([")==std::string::npos ) {
+	    std::istringstream list(selectors);
+	    std::string sel;
+	    while ( std::getline(list,sel,',') ) {
+		css_rule rule;
+		if ( CSSParseSelector(CSSTrim(sel),rule) ) {
+		    rule.declarations = css.substr(open+1,end-open-1);
+		    rules.push_back(rule);
+		} else
+		    LogError(_("Ignoring the unsupported CSS selector %s."), sel.c_str());
+	    }
+	}
+	pos = end<css.size() ? end+1 : end;
+    }
+}
+
+/* Collect the rules of all <style> elements, those with precedence last */
+static void SVGFindStyleSheets(xmlNodePtr node, std::vector<css_rule> &rules) {
+    xmlChar *content;
+
+    if ( xmlStrcmp(node->name,(xmlChar *) "style")==0 ) {
+	content = xmlNodeGetContent(node);
+	if ( content!=NULL ) {
+	    CSSParseSheet((char *) content,rules);
+	    xmlFree(content);
+	}
+    }
+    for ( xmlNodePtr kid = node->children; kid!=NULL; kid=kid->next )
+	if ( kid->type==XML_ELEMENT_NODE )
+	    SVGFindStyleSheets(kid,rules);
+}
+
+static std::string SVGGetProp(xmlNodePtr node, const char *prop) {
+    xmlChar *value = xmlGetProp(node,(xmlChar *) prop);
+    std::string ret;
+
+    if ( value!=NULL ) {
+	ret = (char *) value;
+	xmlFree(value);
+    }
+return( ret );
+}
+
+/* Apply the rules of the style sheets which match the node, then its own style */
+static void SVGFigureNodeStyle(struct svg_state *st,xmlNodePtr node,
+	char **fill_colour_source,char **stroke_colour_source) {
+    std::string style;
+
+    if ( st->css!=NULL && !st->css->empty() ) {
+	std::string id = SVGGetProp(node,"id"), cls;
+	std::istringstream list(SVGGetProp(node,"class"));
+	std::vector<std::string> classes;
+
+	while ( list >> cls )
+	    classes.push_back(cls);
+	for ( const css_rule &rule : *st->css ) {
+	    if ( (rule.tag.empty() || rule.tag==(char *) node->name) &&
+		    (rule.id.empty() || rule.id==id) &&
+		    std::all_of(rule.classes.begin(),rule.classes.end(),
+			[&](const std::string &c) {
+			    return std::find(classes.begin(),classes.end(),c)!=classes.end();
+			}) )
+		style += rule.declarations + ";";
+	}
+    }
+    style += SVGGetProp(node,"style");
+    if ( !style.empty() )
+	SVGFigureStyle(st,&style[0],fill_colour_source,stroke_colour_source);
+}
+
 static Entity *_SVGParseSVG(xmlNodePtr svg, xmlNodePtr top,
 	struct svg_state *inherit) {
     struct svg_state st;
@@ -2621,12 +2779,11 @@ return( NULL );
     st = *inherit;
     st.free_clip = false;
   tail_recurse:
+    st.nodisplay = false;
     name = xmlGetProp(svg,(xmlChar *) "display");
     if ( name!=NULL ) {
-	int hide = xmlStrcmp(name,(xmlChar *) "none")==0;
+	st.nodisplay = xmlStrcmp(name,(xmlChar *) "none")==0;
 	xmlFree(name);
-	if ( hide )
-return( NULL );
     }
     name = xmlGetProp(svg,(xmlChar *) "visibility");
     if ( name!=NULL ) {
@@ -2699,10 +2856,12 @@ return( NULL );
 	}
 	xmlFree(name);
     }
-    name = xmlGetProp(svg,(xmlChar *) "style");
-    if ( name!=NULL ) {
-	SVGFigureStyle(&st,(char *) name, &fill_colour_source, &stroke_colour_source);
-	xmlFree(name);
+    SVGFigureNodeStyle(&st,svg,&fill_colour_source,&stroke_colour_source);
+    if ( st.nodisplay ) {
+	free(fill_colour_source);
+	free(stroke_colour_source);
+	SvgStateFree(&st);
+return( NULL );
     }
     name = xmlGetProp(svg,(xmlChar *) "transform");
     if ( name!=NULL ) {
@@ -2716,6 +2875,7 @@ return( NULL );
 	    const xmlChar *temp = clip->name;
 	    struct svg_state null_state;
 	    memset(&null_state,0,sizeof(null_state));
+	    null_state.css = st.css;
 	    null_state.isvisible = true;
 	    null_state.transform[0] = null_state.transform[3] = 1;
 	    clip->name = (xmlChar *) "g";
@@ -2848,8 +3008,15 @@ static Entity *SVGParseSVG(xmlNodePtr svg,int em_size,int ascent,bool scale,Spli
     struct svg_state st;
     char *num, *end;
     double y,swidth,sheight,width=1,height=1;
+    std::vector<css_rule> css;
+
+    SVGFindStyleSheets(svg,css);
+    std::stable_sort(css.begin(),css.end(),[](const css_rule &a, const css_rule &b) {
+	return a.specificity<b.specificity;
+    });
 
     memset(&st,0,sizeof(st));
+    st.css = &css;
     st.lc = lc_inherited;
     st.lj = lj_inherited;
     st.linewidth = WIDTH_INHERITED;

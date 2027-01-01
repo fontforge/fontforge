@@ -54,10 +54,54 @@ square = '<path d="M100 100H700V700H100z"/>'
 for invisible in ('<path stroke="none" d="M0 0h1000v1000H0z" fill="none"/>',
                   '<path d="M0 0h1000v1000H0z" fill="none"/>',
                   '<path d="M0 0h1000v1000H0z" style="fill:none"/>',
-                  '<g fill="none"><path d="M0 0h1000v1000H0z"/></g>'):
+                  '<g fill="none"><path d="M0 0h1000v1000H0z"/></g>',
+                  '<path d="M0 0h1000v1000H0z" display="none"/>',
+                  '<path d="M0 0h1000v1000H0z" style="display : none"/>',
+                  '<g style="display:none"><path d="M0 0h1000v1000H0z" display="inline"/></g>',
+                  '<style>.a{fill:none}</style><path class="a" d="M0 0h1000v1000H0z"/>',
+                  '<path class="b a" d="M0 0h1000v1000H0z"/><style>.a{display:none}</style>'):
     check(invisible, import_svg(invisible + square), [outer])
 glyph = import_svg('<g fill="none"><path fill="#000" d="M100 100H700V700H100z"/></g>')
 check('fill in a group without fill', glyph, [outer])
+
+# Style sheets. The colors of the shapes are not imported, so check with those
+# which are left out.
+big = 'd="M0 0h1000v1000H0z"'
+for sheet, attributes, visible in (
+        ('path{fill:none}', '', False),
+        ('* { fill : none ; }', '', False),
+        ('.x, .a, #y {\n\tfill: none;\n}', 'class="a"', False),
+        ('.a.b{fill:none}', 'class="b a"', False),
+        ('.a.b{fill:none}', 'class="a"', True),
+        ('.a{fill:none}', 'class="ab"', True),
+        ('path#i.a{fill:none}', 'id="i" class="a"', False),
+        ('g#i{fill:none}', 'id="i"', True),
+        ('/* .a{} */ .a{/* } */fill:none}', 'class="a"', False),
+        ('<![CDATA[.a{fill:none}]]>', 'class="a"', False),
+        ('@import "x.css"; @media print{.a{fill:red}} .a{fill:none}', 'class="a"', False),
+        # What is not supported is ignored
+        ('@media print{.a{fill:none}}', 'class="a"', True),
+        ('g .a, .a:hover, :is(.b,.a,.c), [x="y,.a,z"]{fill:none}', 'class="a"', True),
+        # An attribute, a tag, a class, an id, the style of the element
+        ('.a{fill:none}', 'class="a" fill="red"', False),
+        ('.a{fill:none} path{fill:red}', 'class="a"', False),
+        ('.a{fill:red} .a{fill:none}', 'class="a"', False),
+        ('.a{fill:none} .a{fill:red}', 'class="a"', True),
+        ('#i{fill:none} path.a{fill:red}', 'id="i" class="a"', False),
+        ('#i{fill:none}', 'id="i" style="fill:red"', True),
+        ('.a{display:none}', 'class="a" style="display:inline"', True),
+        # Not closed
+        ('.a{fill:none', 'class="a"', False),
+        ('.a{fill:none} /* b', 'class="a"', False),
+        ('.a', 'class="a"', True)):
+    name = '{} for {}'.format(sheet, attributes)
+    glyph = import_svg('<style>{}</style><path {} {}/>'.format(sheet, attributes, big) +
+                       '<path style="fill:#000" d="M100 100H700V700H100z"/>')
+    check(name, glyph, [outer] + ([[(0, 0), (1000, 0), (1000, 1000), (0, 1000)]] if visible else []))
+
+glyph = import_svg('<style>.a{fill:none;stroke:#000;stroke-width:100px}</style>'
+                   '<g class="a"><path d="M100 150H700"/></g>')
+check('stroke of a class', glyph, [[(100, 100), (700, 100), (700, 200), (100, 200)]])
 
 # The view box may start above or below 0
 for y, em in ((-960, 960), (64, 896), (0, 24)):
