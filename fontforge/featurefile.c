@@ -159,18 +159,18 @@ static void dump_glyphnamelist(FILE *out, SplineFont *sf, char *names) {
     }
 }
 
-static int MarkNeeded(uint8_t *needed,uint8_t *setsneeded,OTLookup *otl) {
+static int MarkNeeded(uint8_t *needed,uint8_t *setsneeded,OTLookup *otl,int mark_class_cnt,int mark_set_cnt) {
     int index = (otl->lookup_flags>>8)&0xff;
     int sindex = (otl->lookup_flags>>16)&0xffff;
     int any = false;
     struct lookup_subtable *sub;
     int i,l;
 
-    if ( index!=0 ) {
+    if ( index!=0 && index<mark_class_cnt ) {
 	any |= 1;
 	needed[index] = true;
     }
-    if ( otl->lookup_flags&pst_usemarkfilteringset ) {
+    if ( (otl->lookup_flags&pst_usemarkfilteringset) && sindex<mark_set_cnt ) {
 	any |= 2;
 	setsneeded[sindex] = true;
     }
@@ -179,7 +179,7 @@ static int MarkNeeded(uint8_t *needed,uint8_t *setsneeded,OTLookup *otl) {
 	    for ( i=sub->fpst->rule_cnt-1; i>=0; --i ) {
 		struct fpst_rule *r = &sub->fpst->rules[i];
 		for ( l=0; l<r->lookup_cnt; ++l )
-		    any |= MarkNeeded(needed,setsneeded,r->lookups[l].lookup);
+		    any |= MarkNeeded(needed,setsneeded,r->lookups[l].lookup,mark_class_cnt,mark_set_cnt);
 	    }
 	}
     }
@@ -198,17 +198,17 @@ return;
     needed = calloc(sf->mark_class_cnt,1);
     setsneeded = calloc(sf->mark_set_cnt,1);
     if ( otl!=NULL ) {
-	any = MarkNeeded(needed,setsneeded,otl);
+	any = MarkNeeded(needed,setsneeded,otl,sf->mark_class_cnt,sf->mark_set_cnt);
     } else {
 	for ( gpos=0; gpos<2; ++gpos ) {
 	    for ( otl=gpos?sf->gpos_lookups:sf->gsub_lookups; otl!=NULL; otl=otl->next ) {
 		int index = (otl->lookup_flags>>8)&0xff;
 		int sindex = (otl->lookup_flags>>16)&0xffff;
-		if ( index!=0 ) {
+		if ( index!=0 && index<sf->mark_class_cnt ) {
 		    any |= 1;
 		    needed[index] = true;
 		}
-		if ( otl->lookup_flags&pst_usemarkfilteringset ) {
+		if ( (otl->lookup_flags&pst_usemarkfilteringset) && sindex<sf->mark_set_cnt ) {
 		    any |= 2;
 		    setsneeded[sindex] = true;
 		}
