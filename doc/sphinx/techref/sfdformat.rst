@@ -297,6 +297,10 @@ meanings of these, they usually live in the OS/2, hhea, or vhea tables).
    OS2_UseTypoMetrics: 1
    OS2CodePages: 6000009f.9fd70000
    OS2UnicodeRanges: 800002ef.50002049.00000000.00000000
+   OS2OpticalSizes: 240 360
+
+``OS2OpticalSizes`` holds the lower and upper optical size of a version 5 OS/2
+table, in twentieths of a point. It is left out if they are not set.
 
 The following items also come from the OS/2 and hhea tables but are slightly
 more complex. The keywords are paired, so ``HheadAscent`` and ``HheadAOffset``

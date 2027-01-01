@@ -1142,6 +1142,7 @@ return( 0 );			/* Not version 1 of true type, nor Open Type */
 	  break;
 	  case CHR('O','S','/','2'):
 	    info->os2_start = offset;
+	    info->os2_length = length;
 	  break;
 	  case CHR('C','I','D',' '):
 	  case CHR('T','Y','P','1'):
@@ -5180,6 +5181,18 @@ static void readttfos2metrics(FILE *ttf,struct ttfinfo *info) {
 	if ( info->os2_version>=2 ) {
 	info->pfminfo.os2_xheight = (short) getushort(ttf);
 	info->pfminfo.os2_capheight = (short) getushort(ttf);
+	}
+	/* Old versions of FontForge wrote version 5 tables without these fields */
+	if ( info->os2_version>=5 && info->os2_length>=100 ) {
+	    /* defaultChar */ getushort(ttf);
+	    /* breakChar */ getushort(ttf);
+	    /* maxContext */ getushort(ttf);
+	    int lower = getushort(ttf);
+	    int upper = getushort(ttf);
+	    if ( lower<upper && upper>=2 ) {
+		info->pfminfo.os2_loweropticalsize = lower;
+		info->pfminfo.os2_upperopticalsize = upper;
+	    }
 	}
     }
 

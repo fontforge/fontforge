@@ -210,6 +210,7 @@ struct ttfinfo {
     uint32_t postscript_length;
 		/* OS/2 */
     uint32_t os2_start;
+    uint32_t os2_length;
 		/* TYP1 */
     uint32_t typ1_start;		/* For Adobe's? Apple's? attempt to stuff a type1 font into an sfnt wrapper */
     uint32_t typ1_length;
@@ -539,6 +540,9 @@ struct os2 {
     short maxContext;
     /* V3 of OS/2 has no additional data */
     /* V4 of OS/2 has no additional data */
+    /* V5 of OS/2, in twips */
+    uint16_t lowerOpticalSize;
+    uint16_t upperOpticalSize;
 
     int v1_avgCharWid;	/* 1&2 Weighted average of the lower case letters and space */
     int v3_avgCharWid;	/* 3&4 average over all non-zero width glyphs */

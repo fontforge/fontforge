@@ -1151,6 +1151,7 @@ struct pfminfo {		/* A misnomer now. OS/2 info would be more accurate, but that'
     int16_t os2_supxsize, os2_supysize, os2_supxoff, os2_supyoff;
     int16_t os2_strikeysize, os2_strikeypos;
     int16_t os2_capheight, os2_xheight;
+    uint16_t os2_loweropticalsize, os2_upperopticalsize; /* In twips, upper==0 means not set */
     char os2_vendor[4];
     int16_t os2_family_class;
     uint32_t codepages[2];

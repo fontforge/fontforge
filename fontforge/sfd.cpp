@@ -2319,6 +2319,9 @@ int SFD_DumpSplineFontMetadata( FILE *sfd, SplineFont *sf )
     fprintf(sfd, "OS2CapHeight: %d\n", sf->pfminfo.os2_capheight );
     if ( sf->pfminfo.os2_xheight!=0 )
     fprintf(sfd, "OS2XHeight: %d\n", sf->pfminfo.os2_xheight );
+    if ( sf->pfminfo.os2_upperopticalsize!=0 )
+	fprintf(sfd, "OS2OpticalSizes: %d %d\n", sf->pfminfo.os2_loweropticalsize,
+		sf->pfminfo.os2_upperopticalsize );
     if ( sf->pfminfo.os2_family_class!=0 )
 	fprintf(sfd, "OS2FamilyClass: %d\n", sf->pfminfo.os2_family_class );
     if ( sf->pfminfo.os2_vendor[0]!='\0' ) {
@@ -7917,6 +7920,11 @@ bool SFD_GetFontMetaData( FILE *sfd,
     else if ( strmatch(tok,"OS2XHeight:")==0 )
     {
 	getsint(sfd,&sf->pfminfo.os2_xheight);
+    }
+    else if ( strmatch(tok,"OS2OpticalSizes:")==0 )
+    {
+	getusint(sfd,&sf->pfminfo.os2_loweropticalsize);
+	getusint(sfd,&sf->pfminfo.os2_upperopticalsize);
     }
     else if ( strmatch(tok,"OS2FamilyClass:")==0 )
     {
