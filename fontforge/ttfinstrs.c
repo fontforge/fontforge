@@ -500,30 +500,43 @@ int instr_typify(struct instrdata *id) {
 	++lh;
 	if ( instrs[i]==ttf_npushb ) {
 	    /* NPUSHB */
-	    bts[++i] = bt_cnt;
-	    cnt = instrs[i];
-	    for ( j=0 ; j<cnt; ++j)
-		bts[++i] = bt_byte;
-	    lh += 1+cnt;
+	    if ( i+1<len ) {
+		bts[++i] = bt_cnt;
+		cnt = instrs[i];
+		if ( cnt>len-1-i )
+		    cnt = len-1-i;
+		for ( j=0 ; j<cnt; ++j)
+		    bts[++i] = bt_byte;
+		lh += 1+cnt;
+	    }
 	} else if ( instrs[i]==ttf_npushw ) {
 	    /* NPUSHW */
-	    bts[++i] = bt_cnt; ++lh;
-	    cnt = instrs[i];
-	    for ( j=0 ; j<cnt; ++j) {
-		bts[++i] = bt_wordhi;
-		bts[++i] = bt_wordlo;
+	    if ( i+1<len ) {
+		bts[++i] = bt_cnt;
+		++lh;
+		cnt = instrs[i];
+		if ( cnt>(len-1-i)/2 )
+		    cnt = (len-1-i)/2;
+		for ( j=0 ; j<cnt; ++j) {
+		    bts[++i] = bt_wordhi;
+		    bts[++i] = bt_wordlo;
+		}
+		lh += 1+cnt;
 	    }
-	    lh += 1+cnt;
 	} else if ( (instrs[i]&0xf8) == 0xb0 ) {
 	    /* PUSHB[n] */
 	    cnt = (instrs[i]&7)+1;
+	    if ( cnt>len-1-i )
+		cnt = len-1-i;
 	    for ( j=0 ; j<cnt; ++j)
 		bts[++i] = bt_byte;
 	    lh += cnt;
 	} else if ( (instrs[i]&0xf8) == 0xb8 ) {
 	    /* PUSHW[n] */
 	    cnt = (instrs[i]&7)+1;
-	    for ( j=0 ; j<cnt; ++j) {
+	    if ( cnt>(len-1-i)/2 )
+		cnt = (len-1-i)/2;
+	    for ( j=0 ; j<cnt; ++j ) {
 		bts[++i] = bt_wordhi;
 		bts[++i] = bt_wordlo;
 	    }
