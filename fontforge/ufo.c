@@ -817,7 +817,7 @@ xmlNodePtr _GlifToXML(const SplineChar *sc, int layer, int version) {
     xmlNodePtr tmpxml2 = xmlNewChild(topglyphxml, NULL, BAD_CAST "advance", NULL); // Create the advance node.
     xmlSetPropPrintf(tmpxml2, BAD_CAST "width", "%d", sc->width);
     if ( sc->parent->hasvmetrics ) {
-      stringtmp = smprintf("%d", sc->width);
+      stringtmp = smprintf("%d", sc->vwidth);
       if (stringtmp != NULL) {
         xmlSetProp(tmpxml2, BAD_CAST "height", BAD_CAST stringtmp);
         free(stringtmp); stringtmp = NULL;
