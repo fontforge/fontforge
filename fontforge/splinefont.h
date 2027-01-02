@@ -1952,7 +1952,10 @@ extern bool isSplinePointPartOfGuide( SplineFont *sf, SplinePoint *sp );
 
 extern void debug_printHint( StemInfo *h, char* msg );
 
-#if defined(_WIN32) || defined(__HAIKU__)
+#if defined(__NetBSD__)
+/* NetBSD defines locale_t and the masks below, but has no uselocale() */
+#define BAD_LOCALE_HACK
+#elif defined(_WIN32) || defined(__HAIKU__)
 #define BAD_LOCALE_HACK
 typedef char* locale_t;
 #define LC_GLOBAL_LOCALE ((locale_t)-1)
@@ -1974,7 +1977,7 @@ static inline void switch_to_c_locale(locale_t * tmplocale_p, locale_t * oldloca
   }
 #else
   // Yes, it is dirty. But so is an operating system that doesn't support threaded locales.
-  *oldlocale_p = (locale_t)copy(setlocale(LC_NUMERIC_MASK, "C"));
+  *oldlocale_p = (locale_t)copy(setlocale(LC_NUMERIC, "C"));
   if (*oldlocale_p == NULL) fprintf(stderr, "Failed to change locale.\n");
 #endif
 }
@@ -1986,7 +1989,7 @@ static inline void switch_to_old_locale(locale_t * tmplocale_p, locale_t * oldlo
   if (*tmplocale_p != NULL) { freelocale(*tmplocale_p); *tmplocale_p = NULL; }
 #else
   if (*oldlocale_p != NULL) {
-    setlocale(LC_NUMERIC_MASK, (char*)(*oldlocale_p));
+    setlocale(LC_NUMERIC, (char*)(*oldlocale_p));
     free((char*)(*oldlocale_p));
     *oldlocale_p = NULL;
   }
@@ -2006,7 +2009,7 @@ static inline locale_t uselocale_hack(locale_t dataset) {
 #ifndef BAD_LOCALE_HACK
   return uselocale(dataset);
 #else
-  return (locale_t)copy(setlocale(LC_ALL_MASK, (char*)dataset));
+  return (locale_t)copy(setlocale(LC_ALL, (char*)dataset));
 #endif
 }
 
